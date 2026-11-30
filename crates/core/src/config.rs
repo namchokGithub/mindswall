@@ -139,6 +139,10 @@ pub struct Config {
     pub folders: Vec<Folder>,
     pub interval_seconds: u64,
     pub shuffle: bool,
+    /// While shuffling, take one image from each folder in turn so small
+    /// folders appear as often as large ones.
+    #[serde(default)]
+    pub mix_folders: bool,
     #[serde(default)]
     pub filter: crate::utilities::ImageFilter,
     #[serde(default)]
@@ -175,6 +179,7 @@ impl Default for Config {
             folders: Vec::new(),
             interval_seconds: 600,
             shuffle: true,
+            mix_folders: false,
             filter: Default::default(),
             excluded: Vec::new(),
             fit_mode: Default::default(),
@@ -458,6 +463,11 @@ impl Config {
         file.as_file().sync_all()?;
         file.persist(path).map_err(|err| err.error)?;
         Ok(())
+    }
+    /// The folders to mix evenly for a slideshow of `folders`, when
+    /// [`Config::mix_folders`] is on.
+    pub fn mix_of<'a>(&self, folders: &'a [Folder]) -> Option<&'a [Folder]> {
+        self.mix_folders.then_some(folders)
     }
     /// Collect the images of all enabled folders. Folders and entries that
     /// cannot be read are logged and skipped so one unavailable location does

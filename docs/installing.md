@@ -110,6 +110,7 @@ Notes for the portable build:
 | --- | --- | --- |
 | Settings | `%APPDATA%\MindsWall\config\config.json` | `config\config.json` |
 | History | `%APPDATA%\MindsWall\data\history.json` | `data\history.json` |
+| Slideshow cycle | `%APPDATA%\MindsWall\data\cycle.json` | `data\cycle.json` |
 | Logs | `%APPDATA%\MindsWall\data\logs` | `data\logs` |
 | Caches | `%LOCALAPPDATA%\MindsWall\cache` | `cache` |
 | WebView data | `%LOCALAPPDATA%\com.mindswall.desktop` | `data\webview` |

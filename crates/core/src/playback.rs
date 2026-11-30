@@ -17,8 +17,9 @@ pub struct Playback {
 
 impl Playback {
     pub fn new(config: &Config, now: Instant) -> Result<Self, String> {
-        let show = Slideshow::new(config.images().map_err(|e| e.to_string())?, config.shuffle)
+        let mut show = Slideshow::new(config.images().map_err(|e| e.to_string())?, config.shuffle)
             .map_err(|e| e.to_string())?;
+        show.set_mix(config.mix_of(&config.folders));
         Ok(Self {
             show: Some(show),
             timer: Scheduler::new(Duration::from_secs(config.interval_seconds), now),
@@ -87,6 +88,7 @@ impl Playback {
             None => {
                 let mut candidate =
                     Slideshow::new(images, config.shuffle).map_err(|e| e.to_string())?;
+                candidate.set_mix(config.mix_of(&config.folders));
                 candidate.next_available(apply)?;
                 self.show = Some(candidate);
                 self.default_image = None;
@@ -101,6 +103,7 @@ impl Playback {
                 candidate
                     .update(images, config.shuffle)
                     .map_err(|e| e.to_string())?;
+                candidate.set_mix(config.mix_of(&config.folders));
                 let changed = match current {
                     Some(path) if candidate.contains(&path) => {
                         if self.fit_mode != config.fit_mode && apply(path.as_path()).is_err() {

@@ -352,6 +352,12 @@ Start with `npm.cmd --prefix ui run tauri dev` (stop any CLI `run` first).
 - [x] Changing **Change picture every** takes effect (record whether a restart
       is needed)
 - [x] Toggling **Shuffle wallpapers** takes effect
+- [ ] With shuffle on, note a few images, quit and start the app (and
+      restart Windows): images already shown in the cycle do not come back
+      until every image has been shown; `data\cycle.json` exists
+- [ ] With three folders of very different sizes, **Mix folders evenly** shows
+      images from each folder in turn (check the file names in History or the
+      log); it is off and disabled while shuffle is off
 - [x] Settings persist after quitting and reopening the app
 - [ ] **Settings** > **Log file** shows the current file in
       `%APPDATA%\MindsWall\data\logs` (expanded) with the user name shown as `******` and no tooltip with the name;

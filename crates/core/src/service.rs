@@ -474,7 +474,34 @@ pub fn run_slideshow_with(
     }
     let mut monitors_due = tracking.then(|| Instant::now() + MONITOR_CHECK);
 
+    // Continue the cycles saved by the last run, so a restart does not
+    // reshuffle and repeat images shown recently.
+    let cycle_path = crate::cycle::path();
+    let saved = cycle_path
+        .as_deref()
+        .map(crate::cycle::load)
+        .unwrap_or_default();
+    monitors.restore(&saved.monitors);
+    let save_cycles = |playback: &Playback, monitors: &MonitorShows| {
+        let Some(path) = cycle_path.as_deref() else {
+            return;
+        };
+        let saved = crate::cycle::SavedCycles {
+            version: 1,
+            main: playback
+                .show
+                .as_ref()
+                .map(|show| show.played())
+                .unwrap_or_default(),
+            monitors: monitors.played(),
+        };
+        if let Err(error) = crate::cycle::save(path, &saved) {
+            tracing::warn!(?path, %error, "could not save the slideshow cycle");
+        }
+    };
+
     let show = playback.show.as_mut().expect("initial slideshow exists");
+    show.restore(&saved.main);
     let resumed = options
         .resume
         .as_ref()
@@ -502,6 +529,7 @@ pub fn run_slideshow_with(
             crate::wallpaper::remember_applied(current);
         }
     }
+    save_cycles(&playback, &monitors);
     on_change(&snapshot(&playback, &collages, &monitors), Change::Playback);
     println!("Slideshow running. Press Ctrl+C to stop.");
 
@@ -704,6 +732,7 @@ pub fn run_slideshow_with(
                     watcher = watch(&config, event_tx.clone());
                 }
                 if notify_change {
+                    save_cycles(&playback, &monitors);
                     on_change(&snapshot(&playback, &collages, &monitors), Change::Playback);
                 }
             }
@@ -778,8 +807,10 @@ pub fn run_slideshow_with(
                     changed = true;
                 }
                 if let Some(change) = collection_changed {
+                    save_cycles(&playback, &monitors);
                     on_change(&snapshot(&playback, &collages, &monitors), change);
                 } else if changed {
+                    save_cycles(&playback, &monitors);
                     on_change(&snapshot(&playback, &collages, &monitors), Change::Playback);
                 }
             }

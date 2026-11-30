@@ -1,5 +1,6 @@
 pub mod collage;
 pub mod config;
+pub mod cycle;
 pub mod editor;
 pub mod explorer;
 pub mod history;

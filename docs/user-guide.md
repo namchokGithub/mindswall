@@ -57,7 +57,12 @@ folder again resumes a running slideshow; a paused one stays paused.
 Start the slideshow from **Overview**. It shows the current file name and its
 position and total in the current cycle (enabled subfolders included, active
 filters and exclusions applied). Shuffle avoids repeats until every image has
-been shown. **Quick settings** change the interval (1 minute to 24 hours) and
+been shown, and the cycle continues after the app or Windows restarts (it is
+saved in `data\cycle.json`). By default every image has the same chance, so a
+folder with many images shows up more often than a small one; **Settings** >
+**Mix folders evenly** takes one image from each folder in turn instead (a
+nested folder counts as its own folder), until the small folders are used up
+for the cycle. **Quick settings** change the interval (1 minute to 24 hours) and
 the fit mode. Select a preview to open the image details (location, size, and
 dates); for a combined wallpaper, the arrows or the Left and Right keys move
 through its images.
@@ -182,6 +187,8 @@ wallpaper at its next change.
 
 <!-- Screenshot: images/settings.png (see docs/images/README.md) -->
 
+- **Shuffle wallpapers** and **Mix folders evenly** (only with shuffle; not
+  part of profiles).
 - **Theme**: Light, Dark, or System (follows the Windows app mode).
 - **Start with Windows**: starts the app in the tray without a window
   (`--hidden`).

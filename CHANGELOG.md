@@ -13,6 +13,10 @@ All notable changes to MindsWall are recorded here. The format follows
   stays active and its settings are kept.
 - **Monitors** > **Solid color** shows one colour on a display instead of a
   slideshow, while other displays keep theirs; it is not added to History.
+- The slideshow cycle is saved, so images shown before a restart do not
+  repeat until every image has been shown.
+- **Settings** > **Mix folders evenly** takes one image from each folder in
+  turn while shuffling, so small folders appear as often as large ones.
 
 ### Changed
 

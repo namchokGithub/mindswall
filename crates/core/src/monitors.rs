@@ -54,11 +54,14 @@ impl MonitorShows {
                 }
             };
             configured.insert(entry.monitor.clone());
-            let updated = self
-                .shows
-                .get_mut(&entry.monitor)
-                .is_some_and(|show| show.update(images.clone(), config.shuffle).is_ok());
-            if !updated && let Ok(show) = Slideshow::new(images, config.shuffle) {
+            let mix = config.mix_of(&entry.folders);
+            let updated = self.shows.get_mut(&entry.monitor).is_some_and(|show| {
+                let updated = show.update(images.clone(), config.shuffle).is_ok();
+                show.set_mix(mix);
+                updated
+            });
+            if !updated && let Ok(mut show) = Slideshow::new(images, config.shuffle) {
+                show.set_mix(mix);
                 self.shows.insert(entry.monitor.clone(), show);
                 created.push(entry.monitor.clone());
             }
@@ -190,6 +193,23 @@ impl MonitorShows {
     /// The slideshow of a monitor with its own folders.
     pub fn show(&self, monitor: &str) -> Option<&Slideshow> {
         self.shows.get(monitor)
+    }
+
+    /// The images shown so far in each per-monitor slideshow's cycle.
+    pub fn played(&self) -> std::collections::BTreeMap<String, Vec<PathBuf>> {
+        self.shows
+            .iter()
+            .map(|(monitor, show)| (monitor.clone(), show.played()))
+            .collect()
+    }
+
+    /// Continue the cycles saved with [`MonitorShows::played`].
+    pub fn restore(&mut self, played: &std::collections::BTreeMap<String, Vec<PathBuf>>) {
+        for (monitor, show) in &mut self.shows {
+            if let Some(paths) = played.get(monitor) {
+                show.restore(paths);
+            }
+        }
     }
 
     /// The slideshow of a connected monitor, or why it has none.
