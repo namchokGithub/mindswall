@@ -4,8 +4,8 @@ MindsWall runs on Windows 11 for the current user. Neither the installer nor
 the portable build needs administrator rights; an elevation (UAC) prompt is
 not expected.
 
-No release has been published yet. This guide describes the planned release
-files; see [releasing.md](releasing.md) for how they are built.
+This guide describes the release files; see [releasing.md](releasing.md) for
+how they are built.
 
 ## Choose a build
 

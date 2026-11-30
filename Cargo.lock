@@ -2444,7 +2444,7 @@ checksum = "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1"
 
 [[package]]
 name = "mindswall-cli"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "clap",
  "mindswall-core",
@@ -2454,7 +2454,7 @@ dependencies = [
 
 [[package]]
 name = "mindswall-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "chrono",
  "directories",
@@ -2478,7 +2478,7 @@ dependencies = [
 
 [[package]]
 name = "mindswall-desktop"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "image",
  "mindswall-core",
@@ -2494,7 +2494,7 @@ dependencies = [
 
 [[package]]
 name = "mindswall-setup"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "directories",
  "serde",

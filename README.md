@@ -18,13 +18,13 @@ and needs no administrator rights.
 
 ## Status
 
-Version 1.0.0 is being prepared; no release has been published yet. Most
+Version 1.0.1 is in development; version 1.0.0 is available on GitHub Releases. Most
 Windows behavior still needs end-to-end verification on Windows (see the
 [Windows 11 checklist](docs/testing/windows-11-checklist.md)).
 
 ## Install
 
-Releases will offer MindsWall Setup (a per-user installer), the NSIS installer
+Releases offer MindsWall Setup (a per-user installer), the NSIS installer
 as a fallback, and a portable ZIP. They are not code-signed, so Windows
 SmartScreen may warn about them. See [docs/installing.md](docs/installing.md)
 for checking, installing, the portable mode, upgrading, and uninstalling.
