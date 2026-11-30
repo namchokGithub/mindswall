@@ -49,6 +49,8 @@ Code signing is not planned for now, so these warnings remain.
 
 ## 3a. Install with MindsWall Setup
 
+<!-- Screenshot: images/setup-install.png (see docs/images/README.md) -->
+
 1. Run `MindsWall_<version>_x64-setup.exe`.
 2. Select **Next**, then choose the options:
    - **Installation location**: by default
@@ -124,6 +126,8 @@ The first line of each log file shows `portable=true` or `portable=false`.
   replacing the programs. The `config`, `data`, and `cache` folders are kept.
 
 ## Uninstall
+
+<!-- Screenshot: images/setup-uninstall.png (see docs/images/README.md) -->
 
 - **MindsWall Setup:** **Settings** > **Apps** > **Installed apps** >
   MindsWall > **Uninstall**, or run `uninstall.exe` in the install folder.

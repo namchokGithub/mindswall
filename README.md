@@ -3,6 +3,8 @@
 A lightweight, local-first wallpaper manager for Windows 11. It works offline
 and needs no administrator rights.
 
+<!-- Screenshot: docs/images/overview.png and overview-dark.png (see docs/images/README.md) -->
+
 ## Features
 
 - Slideshow from your own folders (JPG, JPEG, PNG, BMP), with shuffle that
