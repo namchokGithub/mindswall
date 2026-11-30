@@ -30,6 +30,7 @@ Logs contain local paths and file names; check them before sharing.
 | `settings reloaded` | `scan_ms`, `apply_ms` |
 | `memory returned to Windows` | `before_mb`, `ram_mb`, `commit_mb` |
 | `window opened` / `window closed` | `ram_mb`, `commit_mb` |
+| `monitor colour set` | `monitor`, `color` |
 | `wallpaper changed outside MindsWall; slideshow paused` | – |
 
 On Windows the timing lines also record memory: `ram_mb` (the current working
@@ -46,6 +47,7 @@ Caches are in `%LOCALAPPDATA%\MindsWall\cache`:
 | `previews` | Overview previews (at most 1600×900) | 100 most recently used, 200 MB |
 | `collages` | Combined wallpapers | 10 most recent files |
 | `edits` | Editor copies | 20 most recent (1 GB), plus any listed in History |
+| `solid` | Solid colour images for monitors | 16 most recent |
 
 ## Memory
 

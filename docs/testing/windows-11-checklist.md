@@ -598,6 +598,21 @@ some landscape images.
       each open the matching GitHub page in the default browser
 - [ ] With no network, the app still works; only the opened browser page fails
 
+- [ ] **Monitors** > **Solid color** on one display turns it black within a
+      second while the other displays keep their slideshow; the color box
+      changes the colour shortly after you stop picking; History gets no entry
+      for it; the next scheduled change does not touch that display
+- [ ] Choosing **Solid color** on a display with its own folders asks first and
+      removes its folders; **Add folder** on a coloured display replaces the
+      colour; **Use the main slideshow** returns it to the main slideshow
+- [ ] With displays 1 = solid colour and 2 = own folders with **Combine**
+      (Mosaic) on, display 2 shows combined images and display 1 stays the
+      colour; Overview shows only display 2's card
+- [ ] Disconnecting and reconnecting a coloured display sets its colour again;
+      record what a coloured display shows with the **Span** fit mode
+- [ ] Changing a coloured display's wallpaper in Windows Settings pauses the
+      slideshow, as for other displays
+
 ### Profiles
 
 - [ ] Save the current folders and settings as a named profile

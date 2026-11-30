@@ -133,9 +133,20 @@ every display; pointing at a display's card on Overview shows buttons that
 change only that display. Displays that share the main slideshow, and every
 display with the Span fit mode, change together.
 
-While any display has its own folders, monitors are checked every 10 seconds:
+A display can instead show a **Solid color** (black at first; pick another
+with the color box). Windows can only set one solid colour for the whole
+desktop, so MindsWall shows an image of that colour at the display's size. It
+is set once, again when the display is reconnected, and is not added to
+History; the main slideshow skips that display. A display has either its own
+folders or a colour: choosing one replaces the other (after a confirmation
+when folders would be removed), and **Use the main slideshow** returns it to
+the main slideshow. The Span fit mode shows one image across every display,
+so a colour has no effect with it. **Folders** still needs at least one
+enabled folder to start the slideshow.
+
+While any display has its own folders or a colour, monitors are checked every 10 seconds:
 a reconnected display gets its image again, and a disconnected one is skipped.
-Settings of disconnected displays stay under **Saved monitor settings** until
+Settings (folders, colour, and name) of disconnected displays stay under **Saved monitor settings** until
 you **Forget** them or **Move** them to a connected display (for example after
 a monitor moved to another port). Profiles do not include per-monitor folders
 or names. Windows may keep records of displays that are not available; those

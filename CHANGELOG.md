@@ -11,6 +11,8 @@ All notable changes to MindsWall are recorded here. The format follows
 
 - Profiles can be renamed from **Profiles** > **Rename**; the active profile
   stays active and its settings are kept.
+- **Monitors** > **Solid color** shows one colour on a display instead of a
+  slideshow, while other displays keep theirs; it is not added to History.
 
 ### Changed
 

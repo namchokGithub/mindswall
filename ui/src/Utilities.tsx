@@ -7,11 +7,11 @@ import { createThumbnailQueue } from "./thumbnailQueue";
 import { GalleryPreview } from "./GalleryPreview";
 import { Select } from "./Select";
 import { LoadingBlock, Spinner } from "./Spinner";
-import { monitorLabel, useMonitors, type MonitorName } from "./Monitors";
+import { monitorLabel, useMonitors, type MonitorColor, type MonitorName } from "./Monitors";
 
 export type Filter = { min_width: number; min_height: number; orientation: "any" | "landscape" | "portrait" | "square"; aspect_ratio: "any" | "wide" | "wide_ten" | "standard" | "square" };
 export type MonitorFolders = { monitor: string; folders: { path: string; enabled: boolean; recursive: boolean }[] };
-export type UtilityConfig = { excluded: string[]; filter: Filter; fit_mode: string; monitor_folders: MonitorFolders[]; monitor_names: MonitorName[] };
+export type UtilityConfig = { excluded: string[]; filter: Filter; fit_mode: string; monitor_folders: MonitorFolders[]; monitor_names: MonitorName[]; monitor_colors: MonitorColor[] };
 type Page = { paths: string[]; total: number };
 type Entry = { path: string; timestamp: number; monitor: string | null; combined?: string[] };
 type GalleryLayout = "large" | "compact" | "list";

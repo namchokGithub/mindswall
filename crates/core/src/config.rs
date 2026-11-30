@@ -100,6 +100,12 @@ impl Default for CollageSettings {
         }
     }
 }
+/// A solid colour shown on one monitor instead of a slideshow, as `#rrggbb`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonitorColor {
+    pub monitor: String,
+    pub color: String,
+}
 /// A name the user gave a monitor, shown instead of its device path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MonitorName {
@@ -153,6 +159,10 @@ pub struct Config {
     /// the name Windows reports for it.
     #[serde(default)]
     pub monitor_names: Vec<MonitorName>,
+    /// Monitors that show a solid colour. A monitor has either a colour or
+    /// its own folders, not both.
+    #[serde(default)]
+    pub monitor_colors: Vec<MonitorColor>,
     #[serde(default)]
     pub theme: Theme,
     #[serde(default)]
@@ -173,6 +183,7 @@ impl Default for Config {
             hotkeys: Hotkeys::default(),
             monitor_folders: Vec::new(),
             monitor_names: Vec::new(),
+            monitor_colors: Vec::new(),
             theme: Theme::System,
             collage: CollageSettings::default(),
         }
@@ -202,6 +213,7 @@ impl Config {
             || self.excluded.len() > 100000
             || self.monitor_folders.len() > 64
             || self.monitor_names.len() > 64
+            || self.monitor_colors.len() > 64
             || self.collage.gap > crate::collage::MAX_GAP
         {
             return Err(io::Error::new(
@@ -219,6 +231,21 @@ impl Config {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     "Invalid or duplicate monitor folders",
+                ));
+            }
+        }
+        let mut colored = std::collections::HashSet::new();
+        for entry in &self.monitor_colors {
+            let key = entry.monitor.to_lowercase();
+            if entry.monitor.trim().is_empty()
+                || entry.monitor.len() > 512
+                || crate::solid::parse(&entry.color).is_none()
+                || monitors.contains(&key)
+                || !colored.insert(key)
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Invalid or duplicate monitor colour",
                 ));
             }
         }

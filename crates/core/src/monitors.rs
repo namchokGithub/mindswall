@@ -1,8 +1,10 @@
-//! Separate slideshows for monitors that have their own folders.
+//! Separate slideshows for monitors that have their own folders, and solid
+//! colours for monitors that show one.
 //!
 //! The main slideshow covers every connected monitor without its own
-//! folders. A monitor with its own folders runs its own slideshow, which keeps
-//! its cycle while the monitor is disconnected and continues when it returns.
+//! folders or a colour. A monitor with its own folders runs its own
+//! slideshow, which keeps its cycle while the monitor is disconnected and
+//! continues when it returns. A monitor with a colour keeps that colour.
 
 use crate::{config::Config, slideshow::Slideshow};
 use std::{
@@ -23,6 +25,8 @@ pub enum SharedTarget {
 #[derive(Default)]
 pub struct MonitorShows {
     shows: BTreeMap<String, Slideshow>,
+    /// Monitors that show a solid colour.
+    colors: BTreeMap<String, [u8; 3]>,
     connected: Vec<String>,
 }
 
@@ -60,16 +64,23 @@ impl MonitorShows {
             }
         }
         self.shows.retain(|monitor, _| configured.contains(monitor));
+        self.colors = config
+            .monitor_colors
+            .iter()
+            .filter(|entry| !self.shows.contains_key(&entry.monitor))
+            .filter_map(|entry| Some((entry.monitor.clone(), crate::solid::parse(&entry.color)?)))
+            .collect();
         created
     }
 
-    /// Whether any monitor has its own folders configured, which means the
-    /// connected monitors must be tracked.
+    /// Whether any monitor has its own folders or a colour configured, which
+    /// means the connected monitors must be tracked.
     pub fn is_configured(config: &Config) -> bool {
-        config
-            .monitor_folders
-            .iter()
-            .any(|entry| entry.folders.iter().any(|folder| folder.enabled))
+        !config.monitor_colors.is_empty()
+            || config
+                .monitor_folders
+                .iter()
+                .any(|entry| entry.folders.iter().any(|folder| folder.enabled))
     }
 
     /// Record the connected monitors. Returns the monitors that were not
@@ -97,17 +108,43 @@ impl MonitorShows {
             .collect()
     }
 
+    /// Whether `monitor` shows its own slideshow or a colour rather than the
+    /// main slideshow.
+    fn is_separate(&self, monitor: &str) -> bool {
+        self.shows.contains_key(monitor) || self.colors.contains_key(monitor)
+    }
+
     pub fn shared_target(&self) -> SharedTarget {
-        if self.active().is_empty() {
+        if !self
+            .connected
+            .iter()
+            .any(|monitor| self.is_separate(monitor))
+        {
             SharedTarget::Desktop
         } else {
             SharedTarget::Monitors(
                 self.connected
                     .iter()
-                    .filter(|monitor| !self.shows.contains_key(*monitor))
+                    .filter(|monitor| !self.is_separate(monitor))
                     .cloned()
                     .collect(),
             )
+        }
+    }
+
+    /// Show the colour of each of `monitors` that has one. Errors are logged
+    /// so one monitor cannot stop the others.
+    pub fn apply_colors(
+        &self,
+        monitors: &[String],
+        apply: &impl Fn(&str, [u8; 3]) -> Result<(), String>,
+    ) {
+        for monitor in monitors {
+            if let Some(color) = self.colors.get(monitor)
+                && let Err(error) = apply(monitor, *color)
+            {
+                tracing::warn!(%monitor, %error, "monitor colour update failed");
+            }
         }
     }
 

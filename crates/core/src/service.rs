@@ -309,6 +309,17 @@ fn show_shared(
     Ok(used)
 }
 
+/// Show a solid colour on one monitor, with an image of that colour at the
+/// monitor's size. It is not recorded in History.
+fn show_color(monitor: &str, color: [u8; 3]) -> Result<(), String> {
+    let dir = crate::solid::cache_dir().ok_or("cache directory unavailable")?;
+    let size = monitor_size(monitor).unwrap_or((1920, 1080));
+    let file = crate::solid::image(&dir, color, size).map_err(|e| e.to_string())?;
+    crate::wallpaper::set_monitor_wallpaper(monitor, &file)?;
+    tracing::info!(%monitor, color = crate::solid::format(color), "monitor colour set");
+    Ok(())
+}
+
 /// Show an image of a monitor's own slideshow; see [`show_shared`].
 fn show_monitor(
     collages: &Collages,
@@ -482,6 +493,7 @@ pub fn run_slideshow_with(
         playback.timer.pause(Instant::now());
     }
     monitors.reapply(&monitors.active(), &monitor_again);
+    monitors.apply_colors(monitors.connected(), &show_color);
     // A slideshow handed over from the CLI continues with a wallpaper set
     // by another process; count what is shown now as MindsWall's, so only
     // later changes in Windows pause the slideshow.
@@ -596,6 +608,7 @@ pub fn run_slideshow_with(
                         if tracking || new_target != target {
                             reapply_shared(&playback, &new_target, &collages);
                             monitors.reapply(&monitors.active(), &monitor_again);
+                            monitors.apply_colors(monitors.connected(), &show_color);
                         }
                         tracing::info!(
                             scan_ms,
@@ -708,6 +721,7 @@ pub fn run_slideshow_with(
                         );
                         reapply_shared(&playback, &monitors.shared_target(), &collages);
                         monitors.reapply(&added, &monitor_again);
+                        monitors.apply_colors(&added, &show_color);
                         changed = true;
                     }
                 }

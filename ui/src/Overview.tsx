@@ -37,19 +37,22 @@ function ScreenCard({ card, open, step, busy }: { card: Card; open: () => void; 
  * own folders. One card fills the row, two share it, more use three columns.
  */
 export function ScreenCards({ config, main, shows, stopped, busy, step, openDetails }: { config: UtilityConfig; main: MainPlayback; shows: MonitorPlayback[]; stopped: boolean; busy: boolean; step: (monitor: string, action: "next" | "previous") => void; openDetails: (path: string, combined: string[]) => void }) {
-  const configured = config.monitor_folders.some(entry => entry.folders.some(folder => folder.enabled));
+  const configured = config.monitor_colors.length > 0 || config.monitor_folders.some(entry => entry.folders.some(folder => folder.enabled));
+  const colored = (id: string) => config.monitor_colors.some(entry => same(entry.monitor, id));
   const { monitors } = useMonitors(configured);
   const label = (id: string) => monitorLabel(id, monitors, config.monitor_names);
   // Until the monitors are listed, assume some monitor shares the main slideshow.
-  const sharing = monitors.filter(monitor => !shows.some(show => same(show.monitor, monitor.id)));
-  const showMain = shows.length === 0 || monitors.length === 0 || sharing.length > 0;
+  // A monitor with a solid color shows neither the main slideshow nor its own.
+  const sharing = monitors.filter(monitor => !shows.some(show => same(show.monitor, monitor.id)) && !colored(monitor.id));
+  const separate = shows.length > 0 || monitors.some(monitor => colored(monitor.id));
+  const showMain = !separate || monitors.length === 0 || sharing.length > 0;
   const order = (id: string) => { const index = monitors.findIndex(monitor => same(monitor.id, id)); return index < 0 ? monitors.length : index; };
   const own = [...shows].sort((a, b) => order(a.monitor) - order(b.monitor));
 
   const cards: Card[] = [];
   if (showMain) cards.push({
     key: "main",
-    tag: !main.current ? "YOUR NEXT FAVORITE" : shows.length === 0 ? "NOW SHOWING" : `MAIN SLIDESHOW${sharing.length > 0 ? ` · ${sharing.map(monitor => label(monitor.id)).join(", ")}` : ""}`,
+    tag: !main.current ? "YOUR NEXT FAVORITE" : !separate ? "NOW SHOWING" : `MAIN SLIDESHOW${sharing.length > 0 ? ` · ${sharing.map(monitor => label(monitor.id)).join(", ")}` : ""}`,
     label: "the main slideshow", ...main,
   });
   for (const show of own) cards.push({
