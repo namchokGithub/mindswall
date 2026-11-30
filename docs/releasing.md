@@ -4,6 +4,25 @@ Releases are built by `.github/workflows/release.yml` when a version tag is
 pushed. The workflow produces a draft GitHub Release; a maintainer reviews and
 publishes it by hand.
 
+## Branches
+
+- `main` is for development. CI runs on every push to any branch.
+- `release` holds only what has been released. It is updated by merging
+  `main` into it and is never merged back, because everything starts on
+  `main`.
+- Version tags (`v<version>`) are made on `release`. The release workflow
+  fails for a tag that is not on `release`.
+
+```
+main     ──●──●──●──●──●──●──
+              \        \
+release  ──────●────────●────
+              v1.0.0   v1.1.0
+```
+
+On GitHub, protect `release` (no force pushes or deletion, CI must pass) and
+limit who can create `v*` tags.
+
 ## Version bump
 
 The version appears in these files and must match the tag:
@@ -21,17 +40,51 @@ The version appears in these files and must match the tag:
 
 The UI footer in `ui/src/main.tsx` also shows the version; update it too.
 
-1. Update the versions above and run `cargo check` so `Cargo.lock` follows.
+1. On `main`, update the versions above and run `cargo check` so
+   `Cargo.lock` follows.
 2. In `CHANGELOG.md`, rename `## [Unreleased]` to
    `## [<version>] - <YYYY-MM-DD>` and add a new empty `## [Unreleased]`
    section above it.
-3. Commit, for example `chore(release): prepare <version>`.
-4. Tag and push:
+3. Commit, for example `chore(release): prepare <version>`, push `main`, and
+   wait for CI to pass.
+4. Merge `main` into `release`, then tag `release` and push:
 
    ```powershell
+   git switch release
+   git pull
+   git merge --ff-only main
    git tag v<version>
-   git push origin main v<version>
+   git push origin release v<version>
+   git switch main
    ```
+
+   The first time, create the branch from `main` instead of merging:
+   `git switch -c release`, then `git push -u origin release`.
+
+   `--ff-only` stops if `release` has commits that are not on `main`, such
+   as a hotfix that was not made on `main` first; see below.
+
+## Hotfix
+
+To fix a released version without releasing other work from `main`:
+
+1. Fix and commit on `main` first, so the fix is not lost later.
+2. Copy the fix to `release`, bump the patch version (for example 1.0.1) and
+   the changelog there, then tag:
+
+   ```powershell
+   git switch release
+   git cherry-pick <commit>
+   # Update the versions and CHANGELOG.md for <version>, then commit.
+   git tag v<version>
+   git push origin release v<version>
+   git switch main
+   ```
+
+3. Bring the version and changelog changes back to `main` (cherry-pick that
+   commit), so the next release continues from them. After a hotfix,
+   `release` has its own commits, so the next update of `release` is
+   `git merge main` instead of `git merge --ff-only main`.
 
 ## What the workflow does
 

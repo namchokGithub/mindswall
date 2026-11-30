@@ -669,7 +669,9 @@ Hotkeys are empty by default; configure them in **Settings**.
 - [ ] Push a tag such as `v0.1.0-test1` on a fork or test repository: the
       version check fails because the tag differs from the manifest versions,
       and no draft release is made
-- [ ] Push a matching `v<version>` tag: the workflow passes, and the draft
+- [ ] Push a matching tag on a commit of `main` that is not on `release`:
+      the **Check the release branch** job fails and nothing is built
+- [ ] Push a matching `v<version>` tag on `release`: the workflow passes, and the draft
       release has the NSIS installer, the portable ZIP, and `SHA256SUMS.txt`
 - [ ] The installer, `MindsWall.exe`, and `mindswall.exe` show the MindsWall
       logo in File Explorer (large icons too) and version 1.0.0 under

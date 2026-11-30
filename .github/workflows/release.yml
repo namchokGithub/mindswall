@@ -1,8 +1,9 @@
 name: Release
 
-# Runs when a version tag such as v0.2.0 is pushed. It builds MindsWall Setup,
-# the NSIS installer, and the portable ZIP, and attaches them to a draft
-# GitHub Release. Publishing the draft stays a manual step.
+# Runs when a version tag such as v0.2.0 is pushed. The tag must be on the
+# release branch; main is for development. It builds MindsWall Setup, the NSIS
+# installer, and the portable ZIP, and attaches them to a draft GitHub
+# Release. Publishing the draft stays a manual step.
 on:
   push:
     tags: ["v*.*.*"]
@@ -14,8 +15,26 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  branch:
+    name: Check the release branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository with every branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # A tag pushed on main (or any other branch) must not become a release.
+      - name: Check that the tag is on the release branch
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/release; then
+            echo "::error::Tag $GITHUB_REF_NAME is not on the release branch. Merge main into release and tag the release branch instead."
+            exit 1
+          fi
+
   checks:
     name: Checks
+    needs: branch
     uses: ./.github/workflows/ci.yml
     with:
       skip_installer: true
@@ -148,7 +167,7 @@ jobs:
           > "Windows protected your PC", Smart App Control may block them, and
           > antivirus software may scan or quarantine them. Check the SHA-256
           > checksum first, then select **More info** > **Run anyway**. See
-          > [Installing MindsWall]($repo/blob/main/docs/installing.md)
+          > [Installing MindsWall]($repo/blob/${{ github.ref_name }}/docs/installing.md)
           > for the steps, or build from source.
           "@ -replace '<version>', '${{ github.ref_name }}'.TrimStart('v') -replace '(?m)^          ', ''
           "$changes`n`n$download" | Set-Content dist/notes.md
