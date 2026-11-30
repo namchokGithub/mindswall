@@ -32,7 +32,10 @@ can be selected and copied.
 <!-- Screenshot: images/folders.png (see docs/images/README.md) -->
 
 Use **Folders** to choose image folders (JPG, JPEG, PNG, and BMP), whether
-each includes subfolders, and whether it is enabled. Paths on **Folders** and
+each includes subfolders, and whether it is enabled. A newly added folder
+starts turned off and without subfolders, so adding a large folder does not
+scan everything under it at once: turn it on, and tick **Include subfolders**
+if needed. Paths on **Folders** and
 **Monitors** show only the last folder (for example `******\wallpapers`) so
 the rest stays out of screenshots; select a path to copy the full path. Each
 folder has an **Open folder** button, and removing a folder asks for

@@ -174,6 +174,10 @@ example from the log.
 - [ ] Delete several images, then press `next` repeatedly: every press shows
       an available image
 - [ ] Disconnect a network or removable folder: record behavior
+- [ ] **Add folder** on **Folders** adds the folder turned off with **Include
+      subfolders** unticked and says so; its image count covers only its own
+      images; it joins the slideshow only after it is turned on (Monitors
+      folders still start on and with subfolders)
 - [ ] Add a folder that is missing or offline next to a working folder: the
       slideshow starts with the working folder, and the log shows
       `skipping unreadable location`

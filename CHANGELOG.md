@@ -12,6 +12,11 @@ All notable changes to MindsWall are recorded here. The format follows
 - Profiles can be renamed from **Profiles** > **Rename**; the active profile
   stays active and its settings are kept.
 
+### Changed
+
+- A folder added on **Folders** starts turned off and without subfolders, so a
+  large folder is not scanned until you turn it on.
+
 ## [1.0.0] - 2026-11-28
 
 ### Added

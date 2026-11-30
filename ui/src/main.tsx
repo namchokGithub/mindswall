@@ -153,7 +153,9 @@ function App() {
   }
   async function addFolder() {
     if (!config) return;
-    try { const path = await invoke<string | null>("pick_folder"); if (path && !config.folders.some(f => f.path.toLowerCase() === path.toLowerCase())) await save({ ...config, folders: [...config.folders, { path, enabled: true, recursive: true }] }); }
+    // A new folder starts off and without subfolders, so adding a large folder
+    // does not start scanning everything under it; turn it on when ready.
+    try { const path = await invoke<string | null>("pick_folder"); if (path && !config.folders.some(f => f.path.toLowerCase() === path.toLowerCase())) { await save({ ...config, folders: [...config.folders, { path, enabled: false, recursive: false }] }, true); setMessage("Folder added. Turn it on to use its images, and tick Include subfolders if needed."); } }
     catch (e) { setError(String(e)); }
   }
   // The active profile is shown on every page, so reload it after each config change.
