@@ -1,0 +1,64 @@
+# Logs, caches, and memory
+
+Paths below are for an installed build. A portable build keeps the same
+folders next to the programs; see [installing.md](installing.md#where-files-are-kept).
+
+## Logs
+
+Logs are in `%APPDATA%\MindsWall\data\logs`, one file each time the slideshow
+starts, named after the local start time
+(`mindswall-2026-11-27_10-34-58.log`). A slideshow still running at midnight
+continues in a new file. Each file starts with a `log started` line naming the
+program, its version, the Windows version, whether it is portable, and its
+memory use. Every line is stamped with local time and its UTC offset. The
+newest 100 files are kept, and files not written for 30 days are deleted.
+
+**Settings** > **Log file** shows the current file with the Windows user name
+hidden as `******`. **Copy path** copies the full path, **Open folder** opens
+the folder, and **View log** shows the last 100 lines (user names hidden).
+Logs contain local paths and file names; check them before sharing.
+
+### What the log records
+
+| Line | Fields |
+| --- | --- |
+| `wallpaper changed` | `path`, `combined`, `set_ms`, `history_ms` |
+| `wallpaper change timing` | `combine_ms`, `total_ms` |
+| `combined wallpaper prepared` | `monitor_ms`, `sizes_ms`, `plan_ms`, `render_ms` |
+| `preview created` / `preview read from cache` | `ms` |
+| `collection scanned` | `images`, `scan_ms`, `filter_ms` |
+| `settings reloaded` | `scan_ms`, `apply_ms` |
+| `memory returned to Windows` | `before_mb`, `ram_mb`, `commit_mb` |
+| `window opened` / `window closed` | `ram_mb`, `commit_mb` |
+| `wallpaper changed outside MindsWall; slideshow paused` | – |
+
+On Windows the timing lines also record memory: `ram_mb` (the current working
+set), `peak_mb` (the highest so far), and `commit_mb` (private memory
+committed, which keeps rising only if memory is never freed).
+
+## Caches
+
+Caches are in `%LOCALAPPDATA%\MindsWall\cache`:
+
+| Folder | Holds | Limit |
+| --- | --- | --- |
+| `thumbnails` | Gallery and History thumbnails | 20,000 files or 512 MB, trimmed at startup |
+| `previews` | Overview previews (at most 1600×900) | 100 most recently used, 200 MB |
+| `collages` | Combined wallpapers | 10 most recent files |
+| `edits` | Editor copies | 20 most recent (1 GB), plus any listed in History |
+
+## Memory
+
+Thumbnails, previews, and combined wallpapers decode JPEG images at 1/2, 1/4,
+or 1/8 size when the result is shown smaller, and the Gallery builds at most
+two thumbnails at a time. A combined wallpaper is drawn one image at a time
+and scaled with `fast_image_resize` on 8-bit pixels. Images are not kept in
+memory; the disk caches are used instead.
+
+About two seconds after image work stops, and when the window closes to the
+tray, the app returns unused memory to Windows. The app's manifest asks
+Windows for the segment heap (Windows 10 version 2004 and later), which hands
+freed memory back more readily. WebView2 runs as separate `msedgewebview2.exe`
+processes, which the log does not count.
+
+To measure CPU and memory, see [performance.md](performance.md).

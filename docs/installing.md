@@ -41,7 +41,7 @@ The builds are not code-signed, so Windows may warn about them:
 - **Smart App Control** (Windows Security > App & browser control > Smart App
   Control) blocks unsigned apps and offers no **Run anyway**. Turning it off
   cannot be undone without resetting Windows, so consider
-  [building from source](../README.md#desktop-app-development) instead.
+  [building from source](development.md) instead.
 - **Antivirus software** may scan or quarantine a new unsigned program. Check
   the file hash before allowing it.
 
@@ -159,5 +159,4 @@ new one.
 
 ## Build from source
 
-See [Desktop app (development)](../README.md#desktop-app-development) in the
-README.
+See [development.md](development.md).

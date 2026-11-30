@@ -1,0 +1,174 @@
+# MindsWall user guide
+
+How the desktop app works, page by page. For installing, see
+[installing.md](installing.md); for where logs and caches are kept, see
+[logs-and-caches.md](logs-and-caches.md).
+
+Desktop behavior still needs end-to-end verification on Windows; see
+[testing/windows-11-checklist.md](testing/windows-11-checklist.md).
+
+## Window and tray
+
+The window has no separate title bar: the sidebar runs to the top edge, and
+minimize, maximize, and close buttons in the Windows 11 style float over the
+top-right corner, follow the Light/Dark theme, and dim while the window is not
+focused. Drag the sidebar or the top line of the page to move the window, and
+double-click them to maximize or restore. The sidebar and the top line stay in
+place while the page scrolls.
+
+Closing the window releases its WebView to save memory while the app keeps
+running in the system tray; use the tray menu to open the window again, switch
+profiles, or quit. While the window is minimized, the app stops polling the
+slideshow status.
+
+Feedback appears in a temporary snackbar on the page where the action was
+made, and is cleared when you go to another page. Only file names and paths
+can be selected and copied.
+
+## Folders
+
+Use **Folders** to choose image folders (JPG, JPEG, PNG, and BMP), whether
+each includes subfolders, and whether it is enabled. Paths on **Folders** and
+**Monitors** show only the last folder (for example `******\wallpapers`) so
+the rest stays out of screenshots; select a path to copy the full path. Each
+folder has an **Open folder** button, and removing a folder asks for
+confirmation first.
+
+A scan resolves each folder once instead of opening every image, so adding a
+large folder stays quick; the same image reached through another spelling of a
+folder, a nested folder, or a link to a folder is listed once. Folders that
+cannot be read are logged and skipped.
+
+Disabling or removing the last enabled folder stops the slideshow and applies
+the Windows image at `%SystemRoot%\Web\Wallpaper\Windows\img0.jpg`. Enabling a
+folder again resumes a running slideshow; a paused one stays paused.
+
+## Overview and the slideshow
+
+Start the slideshow from **Overview**. It shows the current file name and its
+position and total in the current cycle (enabled subfolders included, active
+filters and exclusions applied). Shuffle avoids repeats until every image has
+been shown. **Quick settings** change the interval (1 minute to 24 hours) and
+the fit mode. Select a preview to open the image details (location, size, and
+dates); for a combined wallpaper, the arrows or the Left and Right keys move
+through its images.
+
+While the slideshow runs, enabled folders are watched: added, removed, or
+renamed images update the collection about two seconds after the last change,
+without a full rescan, and new images join the current cycle. Files still
+being copied are picked up by a later change. An open window shows how many
+images were added or removed. **Rescan collection** forces a full rescan.
+Saving settings keeps the current cycle; the wallpaper changes only when the
+current image leaves the collection or the fit mode changes. Images that
+cannot be applied, such as deleted files, are skipped.
+
+When the wallpaper is changed outside MindsWall, for example in the Windows
+Settings app (a picture, solid colour, slideshow, or Spotlight), the slideshow
+pauses at its next change instead of replacing it. Overview explains why it
+paused, and **Resume** continues. A wallpaper set by another program, such as
+the CLI `set` command, also pauses it.
+
+## Gallery and History
+
+**Gallery** loads images in pages with local thumbnails, including enabled
+subfolders and applying filters and exclusions. Choose a large grid, compact
+grid, or list; the choice is remembered on this device. Select an image to
+preview it and see its details, set it as wallpaper, or exclude it. **Excluded**
+restores individual images, and **Settings** restores all exclusions.
+Exclusions ignore letter case and `/` or `\` separators.
+
+**History** shows the 10 most recently applied images with thumbnails. With
+more than one display, each entry names its display, and a filter shows one
+display.
+
+## Combined wallpapers
+
+**Combine images to fill the screen** (**Settings**, off by default) has two
+layouts under **Combine layout** (`collage.layout`):
+
+- **Mosaic (v2)** (`mosaic`, the default): when an image fitted alone would
+  cover less than 80% of a monitor, such as a portrait image on a landscape
+  monitor, it is shown with up to five other images from the next eight in the
+  cycle, in one to three rows over a blurred, darkened copy of it, with an
+  adjustable gap (0–32 px, default 4). A combination must cover clearly more
+  (15 points) than the image alone. No image is enlarged more than twice, and
+  images more than four times as wide as tall (or the reverse) are not added.
+- **Side by side (v1)** (`row`): a portrait image on a landscape monitor is
+  shown with the next portrait images of the cycle, side by side at full
+  height.
+
+Images shown together count as shown; the others stay in the cycle. The
+combined image is made at the monitor's resolution and works with every fit
+mode. **Previous** shows the same combination again. Overview shows a "+N
+images" badge, and History notes how many images were combined. Original files
+are never changed. This setting is not part of profiles.
+
+## Monitors
+
+**Monitors** draws the display arrangement to scale with each display's
+current wallpaper, its reported name, resolution, and whether it is primary.
+The pencil button gives a display your own name (up to 40 characters), used in
+Monitors, Overview, and History. **Choose image** applies an image to one
+display until the next change.
+
+A display can get its own folders. It then runs its own slideshow at the same
+interval and with the same shuffle, filter, exclusion, and fit settings, while
+other displays share the main slideshow. Next, Previous, and Pause apply to
+every display; pointing at a display's card on Overview shows buttons that
+change only that display. Displays that share the main slideshow, and every
+display with the Span fit mode, change together.
+
+While any display has its own folders, monitors are checked every 10 seconds:
+a reconnected display gets its image again, and a disconnected one is skipped.
+Settings of disconnected displays stay under **Saved monitor settings** until
+you **Forget** them or **Move** them to a connected display (for example after
+a monitor moved to another port). Profiles do not include per-monitor folders
+or names. Windows may keep records of displays that are not available; those
+whose size cannot be read are skipped.
+
+## Profiles
+
+**Profiles** saves named collections: folders, interval, shuffle, filters,
+exclusions, and fit mode. Names have 1–26 characters. The active profile is
+shown at the top of every page and checked in the tray **Profiles** submenu.
+When its settings change, it is marked **changed**: **Update profile** saves
+the current settings into it, and **Revert** applies the saved ones again.
+**Rename** changes a profile's name (Enter saves, Escape cancels) without
+changing its settings; an active profile stays active. **Export** and
+**Import** save or restore settings and profiles as JSON; importing replaces
+the current ones.
+
+## Editor
+
+The **Editor** creates a cached copy with optional crop, resize, blur, and dim;
+the original stays untouched. The edited preview appears next to the original
+at the same scale with both sizes. **Keep aspect ratio** (on by default) fills
+in the other side when width or height changes; with it off, a warning shows
+when the image would be stretched. **Clear** starts over. The Editor keeps its
+work when you switch pages. A running slideshow may replace an edited
+wallpaper at its next change.
+
+## Settings
+
+- **Theme**: Light, Dark, or System (follows the Windows app mode).
+- **Start with Windows**: starts the app in the tray without a window
+  (`--hidden`).
+- **Keyboard shortcuts** for next, previous, and pause, recorded from the
+  keyboard.
+- Filters (fit, minimum resolution, orientation, aspect ratio), exclusions,
+  and combined wallpapers.
+- **Log file**: the current log, with **View log**, **Open folder**, and
+  **Copy path**; see [logs-and-caches.md](logs-and-caches.md).
+
+## Your data
+
+Everything stays on this computer. Folders, images, and backup files are
+chosen through Windows dialogs, and the app only reads or writes paths chosen
+this way, or paths already in the collection, history, or settings. **About**
+shows the version and opens only the project's fixed GitHub pages in your
+browser; nothing is sent from the app.
+
+If the settings file is invalid, it is renamed to
+`config.json.invalid-<timestamp>` and defaults are used; an invalid history
+file is renamed to `history.json.invalid-<timestamp>`. The original files are
+kept.
