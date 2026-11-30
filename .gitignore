@@ -41,3 +41,5 @@ docs/performance/raw/
 installer/ui/node_modules/
 installer/ui/dist/
 installer/gen/
+
+dist

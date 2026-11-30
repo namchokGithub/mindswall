@@ -44,6 +44,7 @@ MSVC build tools), then:
 ```powershell
 npm.cmd --prefix ui install
 npm.cmd --prefix ui run tauri dev
+npm.cmd --prefix ui run tauri build
 ```
 
 See [docs/development.md](docs/development.md) for the project layout, checks,
