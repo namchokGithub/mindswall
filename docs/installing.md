@@ -9,12 +9,12 @@ how they are built.
 
 ## Choose a build
 
-| File | Use it when |
-| --- | --- |
-| `MindsWall_<version>_x64-setup.exe` | You want MindsWall installed for your user, with an entry in **Settings** > **Apps**. |
+| File                                     | Use it when                                                                                                    |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `MindsWall_<version>_x64-setup.exe`      | You want MindsWall installed for your user, with an entry in **Settings** > **Apps**.                          |
 | `MindsWall_<version>_x64-nsis-setup.exe` | MindsWall Setup does not work for you. It is the previous installer; use one installer or the other, not both. |
-| `MindsWall_<version>_x64_portable.zip` | You want everything in one folder that you can move or delete, or you want the CLI (`mindswall-cli.exe`). |
-| `SHA256SUMS.txt` | Checking that a download is complete and unchanged. |
+| `MindsWall_<version>_x64_portable.zip`   | You want everything in one folder that you can move or delete, or you want the CLI (`mindswall-cli.exe`).      |
+| `SHA256SUMS.txt`                         | Checking that a download is complete and unchanged.                                                            |
 
 Use one build at a time. The installed and portable apps cannot run at the
 same time.
@@ -49,7 +49,7 @@ Code signing is not planned for now, so these warnings remain.
 
 ## 3a. Install with MindsWall Setup
 
-<!-- Screenshot: images/setup-install.png (see docs/images/README.md) -->
+<img alt="MindsWall Installer" src="images/install.png">
 
 1. Run `MindsWall_<version>_x64-setup.exe`.
 2. Select **Next**, then choose the options:
@@ -106,14 +106,14 @@ Notes for the portable build:
 
 ## Where files are kept
 
-| What | Installed | Portable |
-| --- | --- | --- |
-| Settings | `%APPDATA%\MindsWall\config\config.json` | `config\config.json` |
-| History | `%APPDATA%\MindsWall\data\history.json` | `data\history.json` |
-| Slideshow cycle | `%APPDATA%\MindsWall\data\cycle.json` | `data\cycle.json` |
-| Logs | `%APPDATA%\MindsWall\data\logs` | `data\logs` |
-| Caches | `%LOCALAPPDATA%\MindsWall\cache` | `cache` |
-| WebView data | `%LOCALAPPDATA%\com.mindswall.desktop` | `data\webview` |
+| What            | Installed                                | Portable             |
+| --------------- | ---------------------------------------- | -------------------- |
+| Settings        | `%APPDATA%\MindsWall\config\config.json` | `config\config.json` |
+| History         | `%APPDATA%\MindsWall\data\history.json`  | `data\history.json`  |
+| Slideshow cycle | `%APPDATA%\MindsWall\data\cycle.json`    | `data\cycle.json`    |
+| Logs            | `%APPDATA%\MindsWall\data\logs`          | `data\logs`          |
+| Caches          | `%LOCALAPPDATA%\MindsWall\cache`         | `cache`              |
+| WebView data    | `%LOCALAPPDATA%\com.mindswall.desktop`   | `data\webview`       |
 
 The first line of each log file shows `portable=true` or `portable=false`.
 **Settings** > **Log file** shows the current log.
@@ -128,7 +128,7 @@ The first line of each log file shows `portable=true` or `portable=false`.
 
 ## Uninstall
 
-<!-- Screenshot: images/setup-uninstall.png (see docs/images/README.md) -->
+<img alt="MindsWall Uninstall" src="images/uninstall.png">
 
 - **MindsWall Setup:** **Settings** > **Apps** > **Installed apps** >
   MindsWall > **Uninstall**, or run `uninstall.exe` in the install folder.

@@ -9,7 +9,7 @@ Desktop behavior still needs end-to-end verification on Windows; see
 
 ## Window and tray
 
-<!-- Screenshot: images/window-tray.png (see docs/images/README.md) -->
+<img alt="MindsWall Window Tray" src="images/window-tray.png">
 
 The window has no separate title bar: the sidebar runs to the top edge, and
 minimize, maximize, and close buttons in the Windows 11 style float over the
@@ -29,7 +29,7 @@ can be selected and copied.
 
 ## Folders
 
-<!-- Screenshot: images/folders.png (see docs/images/README.md) -->
+<img alt="MindsWall Folders" src="images/folders.png">
 
 Use **Folders** to choose image folders (JPG, JPEG, PNG, and BMP), whether
 each includes subfolders, and whether it is enabled. A newly added folder
@@ -52,7 +52,7 @@ folder again resumes a running slideshow; a paused one stays paused.
 
 ## Overview and the slideshow
 
-<!-- Screenshot: images/overview.png (see docs/images/README.md) -->
+<img alt="MindsWall Overview" src="images/overview.png">
 
 Start the slideshow from **Overview**. It shows the current file name and its
 position and total in the current cycle (enabled subfolders included, active
@@ -84,7 +84,7 @@ the CLI `set` command, also pauses it.
 
 ## Gallery and History
 
-<!-- Screenshot: images/gallery.png (see docs/images/README.md) -->
+<img alt="MindsWall Gallery" src="images/gallery.png">
 
 **Gallery** loads images in pages with local thumbnails, including enabled
 subfolders and applying filters and exclusions. Choose a large grid, compact
@@ -123,7 +123,7 @@ are never changed. This setting is not part of profiles.
 
 ## Monitors
 
-<!-- Screenshot: images/monitors.png (see docs/images/README.md) -->
+<img alt="MindsWall Monitor" src="images/monitor.png">
 
 **Monitors** draws the display arrangement to scale with each display's
 current wallpaper, its reported name, resolution, and whether it is primary.
@@ -159,7 +159,7 @@ whose size cannot be read are skipped.
 
 ## Profiles
 
-<!-- Screenshot: images/profiles.png (see docs/images/README.md) -->
+<img alt="MindsWall Profile" src="images/profiles.png">
 
 **Profiles** saves named collections: folders, interval, shuffle, filters,
 exclusions, and fit mode. Names have 1–26 characters. The active profile is
@@ -173,7 +173,7 @@ the current ones.
 
 ## Editor
 
-<!-- Screenshot: images/editor.png (see docs/images/README.md) -->
+<img alt="MindsWall Editor" src="images/editor.png">
 
 The **Editor** creates a cached copy with optional crop, resize, blur, and dim;
 the original stays untouched. The edited preview appears next to the original
@@ -185,7 +185,7 @@ wallpaper at its next change.
 
 ## Settings
 
-<!-- Screenshot: images/settings.png (see docs/images/README.md) -->
+<img alt="MindsWall Settings" src="images/settings.png">
 
 - **Shuffle wallpapers** and **Mix folders evenly** (only with shuffle; not
   part of profiles).
