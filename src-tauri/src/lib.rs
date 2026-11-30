@@ -335,6 +335,20 @@ fn update_profile(app: tauri::AppHandle, name: String) -> Result<String, String>
     Ok("Profile updated.".into())
 }
 
+/// Rename a profile, keeping its settings and whether it is active.
+#[tauri::command]
+fn rename_profile(app: tauri::AppHandle, name: String, new_name: String) -> Result<String, String> {
+    let mut config = get_config()?;
+    config
+        .rename_profile(&name, &new_name)
+        .map_err(|e| e.to_string())?;
+    config
+        .save(&Config::default_path().map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    refresh_tray(&app);
+    Ok("Profile renamed.".into())
+}
+
 #[derive(serde::Serialize)]
 struct ProfileStatus {
     active: Option<String>,
@@ -1350,6 +1364,7 @@ pub fn run() {
             save_profile,
             apply_profile,
             update_profile,
+            rename_profile,
             profile_status,
             delete_profile,
             export_backup,

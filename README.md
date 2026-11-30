@@ -294,7 +294,10 @@ characters saved by earlier versions still load). A profile stores folders, inte
 exclusions, and fit mode. The active profile is shown at the top of every page
 and checked in the tray **Profiles** submenu. When those settings change after
 a profile was applied, it is marked **changed**: **Update profile** saves the
-current settings into it, and **Revert** applies its saved settings again. The **Editor** creates a cached copy with optional crop,
+current settings into it, and **Revert** applies its saved settings again.
+**Rename** changes a profile's name (same rules as a new name; Enter saves,
+Escape cancels) without changing its settings; an active profile stays active.
+The **Editor** creates a cached copy with optional crop,
 resize, blur, and dim; the original image remains untouched. The chosen image
 and its size appear as soon as it is picked, the edited preview is shown next
 to it at the same scale with both sizes, and **Clear** starts over with default

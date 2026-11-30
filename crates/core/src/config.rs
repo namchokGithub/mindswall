@@ -279,7 +279,10 @@ impl Config {
         config.validate()?;
         Ok(config)
     }
-    pub fn save_profile(&mut self, name: &str) -> io::Result<()> {
+    /// `name` trimmed, if it can name a profile: 1–[`MAX_PROFILE_NAME`]
+    /// characters and not used by another profile (ignoring case). `except`
+    /// is the profile being renamed, which may keep its name in another case.
+    fn check_profile_name<'a>(&self, name: &'a str, except: Option<&str>) -> io::Result<&'a str> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > MAX_PROFILE_NAME {
             return Err(io::Error::new(
@@ -290,6 +293,7 @@ impl Config {
         if self
             .profiles
             .iter()
+            .filter(|p| Some(p.name.as_str()) != except)
             .any(|p| p.name.eq_ignore_ascii_case(name))
         {
             return Err(io::Error::new(
@@ -297,6 +301,10 @@ impl Config {
                 "Profile name already exists",
             ));
         }
+        Ok(name)
+    }
+    pub fn save_profile(&mut self, name: &str) -> io::Result<()> {
+        let name = self.check_profile_name(name, None)?;
         let profile = Profile {
             name: name.to_owned(),
             settings: self.profile_settings(),
@@ -325,6 +333,21 @@ impl Config {
                 .find(|profile| &profile.name == name)
                 .is_some_and(|profile| profile.settings != self.profile_settings())
         })
+    }
+    /// Rename the profile `name` to `new_name`, keeping its settings. The
+    /// active profile stays active under its new name.
+    pub fn rename_profile(&mut self, name: &str, new_name: &str) -> io::Result<()> {
+        let new_name = self.check_profile_name(new_name, Some(name))?.to_owned();
+        let profile = self
+            .profiles
+            .iter_mut()
+            .find(|p| p.name == name)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Profile not found"))?;
+        profile.name = new_name.clone();
+        if self.active_profile.as_deref() == Some(name) {
+            self.active_profile = Some(new_name);
+        }
+        self.validate()
     }
     /// Save the current settings into an existing profile and make it active.
     pub fn update_profile(&mut self, name: &str) -> io::Result<()> {

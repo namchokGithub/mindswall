@@ -73,3 +73,38 @@ fn rejects_duplicate_hotkeys() {
     config.hotkeys.previous = "ctrl+alt+n".into();
     assert!(config.validate().is_err());
 }
+
+#[test]
+fn profiles_can_be_renamed() {
+    let mut config = Config {
+        interval_seconds: 60,
+        ..Config::default()
+    };
+    config.save_profile("Work").unwrap();
+    config.interval_seconds = 300;
+    config.save_profile("Relax").unwrap();
+    // Renaming the active profile keeps it active and keeps its settings.
+    config.rename_profile("Relax", "  Evening  ").unwrap();
+    assert_eq!(config.active_profile.as_deref(), Some("Evening"));
+    assert!(!config.active_profile_changed());
+    assert_eq!(config.profiles[1].name, "Evening");
+    // Renaming another profile leaves the active one alone.
+    config.rename_profile("Work", "Office").unwrap();
+    assert_eq!(config.active_profile.as_deref(), Some("Evening"));
+    config.apply_profile("Office").unwrap();
+    assert_eq!(config.interval_seconds, 60);
+    // A profile may change only the case of its own name.
+    config.rename_profile("Office", "office").unwrap();
+    assert_eq!(config.active_profile.as_deref(), Some("office"));
+    // Names follow the same rules as new profiles.
+    assert!(config.rename_profile("office", "EVENING").is_err());
+    assert!(config.rename_profile("office", " ").is_err());
+    let limit = mindswall_core::config::MAX_PROFILE_NAME;
+    assert!(
+        config
+            .rename_profile("office", &"x".repeat(limit + 1))
+            .is_err()
+    );
+    assert!(config.rename_profile("Missing", "Other").is_err());
+    assert_eq!(config.profiles.len(), 2);
+}

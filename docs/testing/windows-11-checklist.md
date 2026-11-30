@@ -599,6 +599,12 @@ some landscape images.
 - [ ] Save the current folders and settings as a named profile
 - [ ] The profile name box stops at 26 characters, including Thai text; a
       profile with a longer name saved before this change still loads
+- [ ] **Rename** on a profile shows its name in a box; Save (or Enter) renames
+      it, Cancel (or Escape) keeps the old name; the active profile keeps its
+      **Active** badge, the top bar and the tray **Profiles** submenu show the
+      new name, and its folders and settings are unchanged
+- [ ] Renaming to another profile's name (in any letter case) shows **Profile
+      name already exists**; changing only the case of its own name works
 - [ ] Switching profiles in the app changes folders and settings
 - [ ] The tray **Profiles** submenu lists profiles and switches them
 - [ ] The tray submenu updates after adding or deleting a profile
