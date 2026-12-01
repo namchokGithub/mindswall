@@ -9,7 +9,7 @@ with the Markdown line given below once the file is here.
 | File | What to show | Used in | Markdown |
 | --- | --- | --- | --- |
 | `overview.png` | **Overview** with the slideshow playing: the current wallpaper card, the player, and Quick settings | `README.md` (top), `user-guide.md` (Overview) | see below |
-| `window-tray.png` | The tray menu open next to the taskbar (Open MindsWall, Previous, Next, Pause, Profiles, Quit) | `user-guide.md` (Window and tray) | `![The MindsWall tray menu](images/window-tray.png)` |
+| `window-tray.png` | The tray menu open next to the taskbar (Open MindsWall, Previous, Next, Pause, Resume, Change picture every, Profiles, Quit) | `user-guide.md` (Window and tray) | `![The MindsWall tray menu](images/window-tray.png)` |
 | `folders.png` | **Folders** with two or three folders, one disabled | `user-guide.md` (Folders) | `![Folders with enabled and disabled folders](images/folders.png)` |
 | `gallery.png` | **Gallery** in the large grid | `user-guide.md` (Gallery and History) | `![The Gallery grid](images/gallery.png)` |
 | `combined.png` | The desktop showing a Mosaic (v2) combined wallpaper: a portrait image with others over a blurred background | `user-guide.md` (Combined wallpapers) | `![A combined wallpaper in the Mosaic layout](images/combined.png)` |

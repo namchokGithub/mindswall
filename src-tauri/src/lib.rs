@@ -102,6 +102,17 @@ fn parse_hotkeys(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_intervals_match_the_settings_and_keep_the_current_one() {
+        assert_eq!(format_interval(60), "1 minute");
+        assert_eq!(format_interval(600), "10 minutes");
+        assert_eq!(format_interval(3600), "1 hour");
+        assert_eq!(format_interval(21600), "6 hours");
+        assert_eq!(format_interval(90), "90 seconds");
+        assert_eq!(tray_intervals(600), TRAY_INTERVALS.to_vec());
+        assert_eq!(tray_intervals(120)[..2], [120, 60]);
+    }
     #[test]
     fn rejects_invalid_and_equivalent_shortcuts() {
         let mut hotkeys = mindswall_core::config::Hotkeys {
@@ -192,6 +203,31 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| e.to_string())?
 }
 
+/// The intervals offered in the tray, the same as in the app's settings.
+const TRAY_INTERVALS: [u64; 9] = [60, 300, 600, 900, 1800, 3600, 21600, 43200, 86400];
+
+/// An interval as the app's settings show it, such as "10 minutes".
+fn format_interval(seconds: u64) -> String {
+    let (count, unit) = if seconds.is_multiple_of(3600) {
+        (seconds / 3600, "hour")
+    } else if seconds.is_multiple_of(60) {
+        (seconds / 60, "minute")
+    } else {
+        (seconds, "second")
+    };
+    format!("{count} {unit}{}", if count == 1 { "" } else { "s" })
+}
+
+/// The tray's "Change picture every" choices: the usual intervals, plus the
+/// current one first when it is not among them.
+fn tray_intervals(current: u64) -> Vec<u64> {
+    let mut intervals = TRAY_INTERVALS.to_vec();
+    if !intervals.contains(&current) {
+        intervals.insert(0, current);
+    }
+    intervals
+}
+
 fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let mut builder = MenuBuilder::new(app)
         .text("open", "Open MindsWall")
@@ -199,7 +235,23 @@ fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .text("next", "Next")
         .text("pause", "Pause")
         .text("resume", "Resume");
-    if let Ok(config) = get_config()
+    let config = get_config().ok();
+    if let Some(config) = &config {
+        let mut submenu = SubmenuBuilder::new(app, "Change picture every");
+        for seconds in tray_intervals(config.interval_seconds) {
+            let item = CheckMenuItem::with_id(
+                app,
+                format!("interval_{seconds}"),
+                format_interval(seconds),
+                true,
+                seconds == config.interval_seconds,
+                None::<&str>,
+            )?;
+            submenu = submenu.item(&item);
+        }
+        builder = builder.item(&submenu.build()?);
+    }
+    if let Some(config) = config
         && !config.profiles.is_empty()
     {
         let mut submenu = SubmenuBuilder::new(app, "Profiles");
@@ -888,8 +940,11 @@ fn config_warning() -> Option<String> {
 }
 
 #[tauri::command]
-async fn save_config(config: Config) -> Result<String, String> {
-    blocking(move || save_config_inner(config)).await
+async fn save_config(app: tauri::AppHandle, config: Config) -> Result<String, String> {
+    let result = blocking(move || save_config_inner(config)).await;
+    // The tray shows the interval and the active profile.
+    refresh_tray(&app);
+    result
 }
 
 fn save_config_inner(config: Config) -> Result<String, String> {
@@ -1386,6 +1441,24 @@ pub fn run() {
                     "open" => show_main_window(app),
                     "quit" => app.exit(0),
                     action => {
+                        if let Some(seconds) = action
+                            .strip_prefix("interval_")
+                            .and_then(|value| value.parse::<u64>().ok())
+                        {
+                            let handle = app.clone();
+                            std::thread::spawn(move || {
+                                let result = get_config().and_then(|mut config| {
+                                    config.interval_seconds = seconds;
+                                    save_config_inner(config)
+                                });
+                                if let Err(error) = result {
+                                    eprintln!("Could not change the interval: {error}");
+                                }
+                                refresh_tray(&handle);
+                                let _ = handle.emit("config-changed", ());
+                            });
+                            return;
+                        }
                         if let Some(index) = action
                             .strip_prefix("profile_")
                             .and_then(|value| value.parse::<usize>().ok())

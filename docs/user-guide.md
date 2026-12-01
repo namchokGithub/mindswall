@@ -19,8 +19,9 @@ double-click them to maximize or restore. The sidebar and the top line stay in
 place while the page scrolls.
 
 Closing the window releases its WebView to save memory while the app keeps
-running in the system tray; use the tray menu to open the window again, switch
-profiles, or quit. While the window is minimized, the app stops polling the
+running in the system tray; use the tray menu to open the window again, move
+to the next or previous image, pause, change how often the picture changes
+(**Change picture every**), switch profiles, or quit. While the window is minimized, the app stops polling the
 slideshow status.
 
 Feedback appears in a temporary snackbar on the page where the action was

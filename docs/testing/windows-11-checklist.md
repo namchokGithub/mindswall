@@ -634,6 +634,9 @@ some landscape images.
 - [ ] Renaming to another profile's name (in any letter case) shows **Profile
       name already exists**; changing only the case of its own name works
 - [ ] Switching profiles in the app changes folders and settings
+- [ ] The tray **Change picture every** submenu checks the current interval;
+      choosing another one changes it at once (Settings and Overview show the
+      new interval), and changing it in the app updates the tray check
 - [ ] The tray **Profiles** submenu lists profiles and switches them
 - [ ] The tray submenu updates after adding or deleting a profile
 - [ ] Profiles persist after restart

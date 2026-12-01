@@ -17,6 +17,8 @@ All notable changes to MindsWall are recorded here. The format follows
   repeat until every image has been shown.
 - **Settings** > **Mix folders evenly** takes one image from each folder in
   turn while shuffling, so small folders appear as often as large ones.
+- The tray menu has **Change picture every** to change the interval without
+  opening the window.
 
 ### Changed
 
