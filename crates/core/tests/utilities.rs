@@ -181,3 +181,29 @@ fn resize_rgb_scales_to_the_exact_size_and_keeps_colours() {
     let same = resize_rgb(&mut resizer, gray.into(), (10, 10), filter).unwrap();
     assert_eq!(same.get_pixel(5, 5).0, [90, 90, 90]);
 }
+
+#[test]
+fn a_preview_made_from_the_canvas_is_found_by_overview() {
+    use mindswall_core::utilities::{PREVIEW_SIZE, preview, preview_from};
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("previews");
+    // A combined wallpaper as saved, and its pixels still in memory.
+    let canvas = image::RgbImage::from_pixel(3840, 2160, image::Rgb([40, 80, 120]));
+    let wallpaper = dir.path().join("combined.jpg");
+    canvas.save(&wallpaper).unwrap();
+    let made = preview_from(&wallpaper, &canvas, &cache).unwrap();
+    // Overview asks for the same preview and gets the cached file.
+    let (found, cached) = preview(&wallpaper, &cache).unwrap();
+    assert_eq!(found, made);
+    assert!(cached);
+    let small = image::open(&made).unwrap();
+    assert_eq!((small.width(), small.height()), PREVIEW_SIZE);
+    // A small canvas keeps its size.
+    let tiny = image::RgbImage::from_pixel(640, 480, image::Rgb([0, 0, 0]));
+    let other = dir.path().join("small.jpg");
+    tiny.save(&other).unwrap();
+    let made = preview_from(&other, &tiny, &cache).unwrap();
+    assert_eq!(image::image_dimensions(&made).unwrap(), (640, 480));
+    // The flag starts off, as when the app starts in the tray.
+    assert!(!mindswall_core::utilities::previews_wanted());
+}

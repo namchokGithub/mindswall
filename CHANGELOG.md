@@ -22,6 +22,8 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ### Changed
 
+- While the window is open, a combined wallpaper prepares its Overview preview
+  as it is made, so the card updates without decoding the wallpaper again.
 - History shows only the last folder of each image, like **Folders**; select
   it to copy the full path.
 - A folder added on **Folders** starts turned off and without subfolders, so a

@@ -467,40 +467,51 @@ pub fn elapsed_ms(started: std::time::Instant) -> u64 {
 
 /// Largest preview the app shows for a wallpaper, in pixels.
 pub const PREVIEW_SIZE: (u32, u32) = (1600, 900);
+/// How many previews the cache keeps, and how many bytes at most.
+pub const MAX_PREVIEWS: usize = 100;
+pub const MAX_PREVIEW_BYTES: u64 = 200 * 1024 * 1024;
 
-/// A JPEG copy of `path` that fits in [`PREVIEW_SIZE`] (smaller images keep
-/// their size), cached in `cache` by path, size, and modification time. A
-/// cached copy gets a new modification time each time it is used. Returns the
-/// file and whether it was already cached.
-pub fn preview(
-    path: &Path,
-    cache: &Path,
-) -> Result<(PathBuf, bool), Box<dyn std::error::Error + Send + Sync>> {
-    use image::ImageEncoder;
-    let started = std::time::Instant::now();
+/// Whether the app's window is open. Then a combined wallpaper also writes
+/// the preview that Overview shows, from the image still in memory, instead
+/// of Overview decoding the saved wallpaper again.
+static PREVIEWS_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tell the slideshow whether the app's window is open; see
+/// [`previews_wanted`].
+pub fn set_previews_wanted(wanted: bool) {
+    PREVIEWS_WANTED.store(wanted, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether combined wallpapers should write their preview right away.
+pub fn previews_wanted() -> bool {
+    PREVIEWS_WANTED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The folder that keeps wallpaper previews.
+pub fn preview_cache_dir() -> Option<PathBuf> {
+    crate::paths::cache_dir().map(|dir| dir.join("previews"))
+}
+
+/// Where the preview of `path` is cached: named by its path, size, and
+/// modification time, so a changed file gets a new preview.
+fn preview_target(path: &Path, cache: &Path) -> io::Result<(PathBuf, fs::Metadata)> {
     let meta = fs::metadata(path)?;
     let mut hash = DefaultHasher::new();
     path.hash(&mut hash);
     meta.len().hash(&mut hash);
     meta.modified()?.hash(&mut hash);
     PREVIEW_SIZE.hash(&mut hash);
-    let target = cache.join(format!("{:016x}.jpg", hash.finish()));
-    if target.is_file() {
-        // Mark it as recently used, so cleaning the cache (oldest first)
-        // removes previews that are no longer shown, not this one.
-        let touched = fs::File::options()
-            .write(true)
-            .open(&target)
-            .and_then(|file| file.set_modified(std::time::SystemTime::now()));
-        if let Err(error) = touched {
-            tracing::debug!(path = ?target, %error, "could not mark a cached preview as used");
-        }
-        tracing::info!(path = ?path, ms = elapsed_ms(started), "preview read from cache");
-        return Ok((target, true));
-    }
+    Ok((cache.join(format!("{:016x}.jpg", hash.finish())), meta))
+}
+
+/// Write `image`, scaled down to fit [`PREVIEW_SIZE`], as the JPEG `target`.
+fn write_preview(
+    image: image::DynamicImage,
+    target: &Path,
+    cache: &Path,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    use image::ImageEncoder;
     fs::create_dir_all(cache)?;
-    let image = open_scaled(path, PREVIEW_SIZE)?;
-    let decode_ms = elapsed_ms(started);
     let (width, height) = PREVIEW_SIZE;
     let image = if image.width() > width || image.height() > height {
         image.thumbnail(width, height)
@@ -519,8 +530,78 @@ pub fn preview(
     )?;
     io::Write::flush(&mut writer)?;
     drop(writer);
-    file.persist(&target)
+    file.persist(target)
         .map_err(|e| io::Error::other(e.error))?;
+    Ok(())
+}
+
+/// Write the preview of the saved wallpaper `path` from `image`, its pixels
+/// still in memory, so Overview finds it in `cache` without decoding `path`.
+/// Old previews beyond the cache limits are removed.
+pub fn preview_from(
+    path: &Path,
+    image: &image::RgbImage,
+    cache: &Path,
+) -> Result<PathBuf, Box<dyn std::error::Error + Send + Sync>> {
+    let started = std::time::Instant::now();
+    let (target, _) = preview_target(path, cache)?;
+    if target.is_file() {
+        return Ok(target);
+    }
+    let (width, height) = fit_within(image.dimensions(), PREVIEW_SIZE);
+    let small = if (width, height) == image.dimensions() {
+        image.clone()
+    } else {
+        image::imageops::thumbnail(image, width, height)
+    };
+    write_preview(image::DynamicImage::ImageRgb8(small), &target, cache)?;
+    let keep = target
+        .file_name()
+        .map(ToOwned::to_owned)
+        .into_iter()
+        .collect();
+    prune_cache(cache, MAX_PREVIEWS, MAX_PREVIEW_BYTES, &keep)?;
+    tracing::info!(path = ?path, ms = elapsed_ms(started), "preview created with the combined wallpaper");
+    Ok(target)
+}
+
+/// `size` scaled down to fit inside `max`, keeping its shape.
+fn fit_within((width, height): (u32, u32), (max_width, max_height): (u32, u32)) -> (u32, u32) {
+    if width <= max_width && height <= max_height {
+        return (width, height);
+    }
+    let scale =
+        (f64::from(max_width) / f64::from(width)).min(f64::from(max_height) / f64::from(height));
+    let side = |length: u32| ((f64::from(length) * scale).round() as u32).max(1);
+    (side(width), side(height))
+}
+
+/// A JPEG copy of `path` that fits in [`PREVIEW_SIZE`] (smaller images keep
+/// their size), cached in `cache` by path, size, and modification time. A
+/// cached copy gets a new modification time each time it is used. Returns the
+/// file and whether it was already cached.
+pub fn preview(
+    path: &Path,
+    cache: &Path,
+) -> Result<(PathBuf, bool), Box<dyn std::error::Error + Send + Sync>> {
+    let started = std::time::Instant::now();
+    let (target, meta) = preview_target(path, cache)?;
+    if target.is_file() {
+        // Mark it as recently used, so cleaning the cache (oldest first)
+        // removes previews that are no longer shown, not this one.
+        let touched = fs::File::options()
+            .write(true)
+            .open(&target)
+            .and_then(|file| file.set_modified(std::time::SystemTime::now()));
+        if let Err(error) = touched {
+            tracing::debug!(path = ?target, %error, "could not mark a cached preview as used");
+        }
+        tracing::info!(path = ?path, ms = elapsed_ms(started), "preview read from cache");
+        return Ok((target, true));
+    }
+    let image = open_scaled(path, PREVIEW_SIZE)?;
+    let decode_ms = elapsed_ms(started);
+    write_preview(image, &target, cache)?;
     tracing::info!(
         path = ?path,
         bytes = meta.len(),

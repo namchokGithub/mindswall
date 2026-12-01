@@ -342,8 +342,17 @@ pub fn render(
     )?;
     io::Write::flush(&mut writer)?;
     drop(writer);
-    drop(canvas);
     temp.persist(&file).map_err(|e| io::Error::other(e.error))?;
+    // While the app's window is open, Overview shows a preview of this
+    // wallpaper; make it now from the canvas instead of decoding the file
+    // again. Failing only means Overview makes it later.
+    if crate::utilities::previews_wanted()
+        && let Some(previews) = crate::utilities::preview_cache_dir()
+        && let Err(error) = crate::utilities::preview_from(&file, &canvas, &previews)
+    {
+        tracing::warn!(%error, "could not prepare the preview of a combined wallpaper");
+    }
+    drop(canvas);
     crate::utilities::trim_memory_soon();
     Ok(file)
 }

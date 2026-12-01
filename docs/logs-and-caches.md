@@ -26,6 +26,7 @@ Logs contain local paths and file names; check them before sharing.
 | `wallpaper change timing` | `combine_ms`, `total_ms` |
 | `combined wallpaper prepared` | `monitor_ms`, `sizes_ms`, `plan_ms`, `render_ms` |
 | `preview created` / `preview read from cache` | `ms` |
+| `preview created with the combined wallpaper` | `ms` |
 | `collection scanned` | `images`, `scan_ms`, `filter_ms` |
 | `settings reloaded` | `scan_ms`, `apply_ms` |
 | `memory returned to Windows` | `before_mb`, `ram_mb`, `commit_mb` |
@@ -55,7 +56,10 @@ Thumbnails, previews, and combined wallpapers decode JPEG images at 1/2, 1/4,
 or 1/8 size when the result is shown smaller, and the Gallery builds at most
 two thumbnails at a time. A combined wallpaper is drawn one image at a time
 and scaled with `fast_image_resize` on 8-bit pixels. Images are not kept in
-memory; the disk caches are used instead.
+memory; the disk caches are used instead. While the window is open, a
+combined wallpaper also writes its Overview preview from the image still in
+memory, so Overview does not decode the saved wallpaper again; with the window
+closed this step is skipped.
 
 About two seconds after image work stops, and when the window closes to the
 tray, the app returns unused memory to Windows. The app's manifest asks

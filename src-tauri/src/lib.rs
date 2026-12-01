@@ -540,8 +540,6 @@ fn thumbnail_cache() -> Result<PathBuf, String> {
 const MAX_EDITS: usize = 20;
 const MAX_EDIT_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_THUMBNAILS: usize = 20_000;
-const MAX_PREVIEWS: usize = 100;
-const MAX_PREVIEW_BYTES: u64 = 200 * 1024 * 1024;
 const MAX_THUMBNAIL_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Remove old edited copies, keeping any that appear in the wallpaper history
@@ -1222,9 +1220,12 @@ fn current_preview_inner(path: PathBuf) -> Result<Vec<u8>, String> {
             .map(ToOwned::to_owned)
             .into_iter()
             .collect();
-        if let Err(error) =
-            mindswall_core::utilities::prune_cache(&cache, MAX_PREVIEWS, MAX_PREVIEW_BYTES, &keep)
-        {
+        if let Err(error) = mindswall_core::utilities::prune_cache(
+            &cache,
+            mindswall_core::utilities::MAX_PREVIEWS,
+            mindswall_core::utilities::MAX_PREVIEW_BYTES,
+            &keep,
+        ) {
             eprintln!("Could not clean the preview cache: {error}");
         }
     }
@@ -1232,8 +1233,7 @@ fn current_preview_inner(path: PathBuf) -> Result<Vec<u8>, String> {
 }
 
 fn preview_cache() -> Result<PathBuf, String> {
-    mindswall_core::paths::cache_dir()
-        .map(|dir| dir.join("previews"))
+    mindswall_core::utilities::preview_cache_dir()
         .ok_or_else(|| "Cache directory unavailable".into())
 }
 
@@ -1326,6 +1326,9 @@ fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     match builder.build() {
         Ok(window) => {
             mindswall_core::utilities::log_memory("window opened");
+            // Combined wallpapers prepare their Overview preview while the
+            // window is open.
+            mindswall_core::utilities::set_previews_wanted(true);
             let _ = window.set_focus();
             Ok(())
         }
@@ -1549,6 +1552,7 @@ pub fn run() {
                 ..
             } => {
                 mindswall_core::utilities::log_memory("window closed");
+                mindswall_core::utilities::set_previews_wanted(false);
                 mindswall_core::utilities::trim_memory_soon();
             }
             _ => {}
