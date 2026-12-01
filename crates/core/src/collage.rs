@@ -1,5 +1,6 @@
 //! Combined wallpapers: an image that leaves much of a monitor empty is shown
-//! with other images in rows, like a mosaic, over a blurred copy of it, or in
+//! with other images in rows of equal height (a justified layout) over a
+//! blurred copy of it, or in
 //! a grid that fills the whole monitor.
 
 use crate::config::{CollageLayout, CollageSettings};
@@ -151,7 +152,7 @@ fn layout(
 }
 
 /// Choose images to show with `first` on a `target` sized monitor and lay
-/// them out in rows, like a mosaic.
+/// them out in rows of equal height (a justified layout).
 ///
 /// `first` is combined only when, fitted alone, it leaves much of the
 /// monitor empty. Companions are chosen from the first usable candidates
@@ -367,7 +368,7 @@ fn grid_shape(nodes: &[Node], ratios: &[f64], node: u32) -> f64 {
 /// to the monitor's crops least; it must stay within [`MAX_GRID_CROP`].
 /// Larger, evenly sized cells and fewer images win near ties, and no image is
 /// enlarged more than twice. An image that already fits the monitor is shown
-/// alone; when no layout is close enough, the Mosaic layout is used instead.
+/// alone; when no layout is close enough, the Justified layout is used instead.
 pub fn plan_grid(
     first: (u32, u32),
     candidates: impl IntoIterator<Item = (PathBuf, (u32, u32))>,
@@ -795,7 +796,7 @@ impl Collages {
         let settings = self.settings.get();
         let planned = match settings.layout {
             CollageLayout::Row => plan_row(first_size, candidates, size, settings.gap),
-            CollageLayout::Mosaic => plan(first_size, candidates, size, settings.gap),
+            CollageLayout::Justified => plan(first_size, candidates, size, settings.gap),
             CollageLayout::Grid => plan_grid(first_size, candidates, size, settings.grid_gap),
         };
         let plan_ms = elapsed_ms(started) - monitor_ms - sizes_ms;

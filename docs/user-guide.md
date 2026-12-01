@@ -104,7 +104,8 @@ display.
 **Combine images to fill the screen** (**Settings**, off by default) has three
 layouts under **Combine layout** (`collage.layout`):
 
-- **Mosaic (v2)** (`mosaic`, the default): when an image fitted alone would
+- **Justified (v2)** (`mosaic`, the default; called Mosaic before 1.0.1):
+  when an image fitted alone would
   cover less than 80% of a monitor, such as a portrait image on a landscape
   monitor, it is shown with up to five other images from the next eight in the
   cycle, in one to three rows over a blurred, darkened copy of it, with an
@@ -120,7 +121,7 @@ layouts under **Combine layout** (`collage.layout`):
   their top). Larger, evenly sized cells and fewer images win near ties, and
   no image is enlarged more than twice. An image that already fits the
   monitor is shown as it is, and one that fits within the crop limit may fill
-  it alone. When no split is close enough, the Mosaic layout is used for that
+  it alone. When no split is close enough, the Justified layout is used for that
   image. Its gap (`collage.grid_gap`) is 0 by default.
 - **Side by side (v1)** (`row`): a portrait image on a landscape monitor is
   shown with the next portrait images of the cycle, side by side at full

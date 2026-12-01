@@ -1254,7 +1254,7 @@ function UtilitySettings({
               save({ ...config, collage: { ...config.collage, layout } })
             }
             options={[
-              { value: "mosaic", label: "Mosaic (v2)" },
+              { value: "mosaic", label: "Justified (v2)" },
               { value: "grid", label: "Grid (v3)" },
               { value: "row", label: "Side by side (v1)" },
             ]}

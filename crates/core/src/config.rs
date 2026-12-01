@@ -77,9 +77,11 @@ pub enum CollageLayout {
     /// Portrait images side by side at full height on a landscape monitor.
     Row,
     /// Any image that leaves much of the monitor empty, with others in up to
-    /// three rows.
+    /// three rows of equal height (a justified layout). Saved as `mosaic`,
+    /// its earlier name, so older versions can still read the setting.
     #[default]
-    Mosaic,
+    #[serde(rename = "mosaic", alias = "justified")]
+    Justified,
     /// Images that fill the whole monitor without empty space, like the
     /// Windows lock screen: each is cropped slightly to fit its cell.
     Grid,

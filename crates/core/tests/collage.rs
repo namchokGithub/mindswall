@@ -314,7 +314,7 @@ fn the_last_image_of_a_cycle_is_not_a_replay() {
     .unwrap();
 }
 
-/// Portrait PNG files that combine into a mosaic on a 400 × 200 monitor.
+/// Portrait PNG files that combine into rows on a 400 × 200 monitor.
 fn portraits(dir: &std::path::Path, count: usize) -> Vec<PathBuf> {
     (0..count)
         .map(|index| {
@@ -389,12 +389,15 @@ fn collage_gap_is_validated() {
     assert_eq!(config.collage.gap, 4);
     assert_eq!(
         config.collage.layout,
-        mindswall_core::config::CollageLayout::Mosaic
+        mindswall_core::config::CollageLayout::Justified
     );
-    // Settings saved before the layout choice existed use the mosaic.
+    // Settings saved before the layout choice existed use the Justified layout.
     let older: mindswall_core::config::CollageSettings =
         serde_json::from_str(r#"{"enabled":true,"gap":8}"#).unwrap();
-    assert_eq!(older.layout, mindswall_core::config::CollageLayout::Mosaic);
+    assert_eq!(
+        older.layout,
+        mindswall_core::config::CollageLayout::Justified
+    );
     let row: mindswall_core::config::CollageSettings =
         serde_json::from_str(r#"{"enabled":true,"gap":8,"layout":"row"}"#).unwrap();
     assert_eq!(row.layout, mindswall_core::config::CollageLayout::Row);
@@ -472,9 +475,9 @@ fn a_grid_shows_a_well_fitting_image_alone() {
 }
 
 #[test]
-fn a_grid_falls_back_to_the_mosaic_when_cropping_would_be_too_much() {
+fn a_grid_falls_back_to_the_justified_layout_when_cropping_would_be_too_much() {
     // A lone portrait image would lose far more than 15% to fill the
-    // monitor, and with nothing to combine the Mosaic shows it alone too.
+    // monitor, and with nothing to combine the Justified layout shows it alone too.
     assert!(collage::plan_grid((1000, 1500), Vec::new(), (1920, 1080), 0).is_none());
 }
 
@@ -513,7 +516,7 @@ fn random_sizes_always_give_valid_grids() {
         };
         if let Some(plan) = collage::plan_grid(first, candidates.clone(), target, gap) {
             let sizes = sizes_of(first, &plan, &candidates);
-            // A plan without full coverage is the Mosaic fallback.
+            // A plan without full coverage is the Justified fallback.
             if plan.coverage >= 1.0 {
                 grids += 1;
                 assert!(plan.tiles.len() <= 5);
@@ -558,4 +561,13 @@ fn render_crops_grid_images_to_fill_their_cells() {
     // keeps more of its top: its red upper third reaches into the cell.
     assert!(canvas.get_pixel(100, 5).0[0] > 200);
     assert!(canvas.get_pixel(100, 195).0[0] < 60);
+}
+
+#[test]
+fn the_justified_layout_keeps_its_saved_name() {
+    use mindswall_core::config::{CollageLayout, CollageSettings};
+    let saved = serde_json::to_string(&CollageSettings::default()).unwrap();
+    assert!(saved.contains(r#""layout":"mosaic""#), "{saved}");
+    let read: CollageSettings = serde_json::from_str(r#"{"layout":"justified"}"#).unwrap();
+    assert_eq!(read.layout, CollageLayout::Justified);
 }
