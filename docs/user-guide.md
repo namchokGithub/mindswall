@@ -47,7 +47,9 @@ size compare their first 64 KB, and only those that match are compared in
 full, so most files are never opened. Only identical files count; a resized
 or re-saved copy is a different image. The first by path is kept. Copies
 added while the slideshow runs are noticed at the next full scan (start,
-saving settings, or **Rescan collection**). Folders that cannot be read are
+saving settings, or **Rescan collection**). **Settings** > **Storage** >
+**Duplicate files** shows how many copies the last scan skipped; **Check
+again** forgets what was compared and scans again. Folders that cannot be read are
 logged and skipped.
 
 Disabling or removing the last enabled folder stops the slideshow and applies

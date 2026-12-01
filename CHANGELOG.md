@@ -11,7 +11,8 @@ All notable changes to MindsWall are recorded here. The format follows
 
 - The same image file copied under another name or folder is shown once;
   files are compared by size, then their first 64 KB, then in full, so most
-  are never opened.
+  are never opened. **Settings** > **Storage** shows how many copies were
+  skipped, and **Check again** compares the files again.
 - **Combine layout** > **Auto** picks Side by side, Justified, Grid, or Adaptive
   Mosaic for each image from its size, planning only the one or two that suit
   it, and shows an image that combines with nothing over a blurred copy of

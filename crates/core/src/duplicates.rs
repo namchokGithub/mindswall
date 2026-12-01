@@ -20,6 +20,25 @@ const HEAD: usize = 64 * 1024;
 const REMEMBERED: usize = 50_000;
 
 static HEADS: LazyLock<Mutex<HashMap<(PathBuf, FileInfo), u64>>> = LazyLock::new(Default::default);
+/// Copies found in the main collection by the latest scan in this process.
+static MAIN_COPIES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Forget the remembered file starts, so the next scan reads them again.
+pub fn forget() {
+    if let Ok(mut heads) = HEADS.lock() {
+        heads.clear();
+    }
+}
+
+/// Record how many copies the latest scan of the main collection skipped.
+pub fn record_main_copies(count: usize) {
+    MAIN_COPIES.store(count, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// How many copies the latest scan of the main collection skipped.
+pub fn main_copies() -> usize {
+    MAIN_COPIES.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// A hash of the first [`HEAD`] bytes of `path`, remembered by its path,
 /// size, and modification time.

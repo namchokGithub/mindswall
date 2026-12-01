@@ -1267,6 +1267,26 @@ async fn recent_log() -> Result<Vec<String>, String> {
     .await
 }
 
+/// How many copies of the same file the latest scan skipped.
+#[tauri::command]
+fn duplicate_count() -> usize {
+    mindswall_core::duplicates::main_copies()
+}
+
+/// Forget what is known about duplicate files and scan the collection again.
+/// Returns the copies found by that scan.
+#[tauri::command]
+async fn recheck_duplicates() -> Result<usize, String> {
+    blocking(|| {
+        mindswall_core::duplicates::forget();
+        if ipc::send(Command::Status).is_ok() {
+            ipc::send(Command::Reload).map_err(|e| format!("Could not scan again: {e}"))?;
+        }
+        Ok(mindswall_core::duplicates::main_copies())
+    })
+    .await
+}
+
 /// How much each cache folder holds.
 #[tauri::command]
 async fn cache_usage() -> Result<Vec<mindswall_core::cache::Usage>, String> {
@@ -1434,6 +1454,8 @@ pub fn run() {
             update_profile,
             rename_profile,
             cache_usage,
+            duplicate_count,
+            recheck_duplicates,
             clear_cache,
             profile_status,
             delete_profile,

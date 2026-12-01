@@ -488,7 +488,9 @@ impl Config {
     /// cannot be read are logged and skipped so one unavailable location does
     /// not hide the rest of the collection.
     pub fn images(&self) -> Result<Vec<PathBuf>, Error> {
-        self.images_in(&self.folders)
+        let (images, copies) = self.images_counted(&self.folders)?;
+        crate::duplicates::record_main_copies(copies);
+        Ok(images)
     }
     /// Collect the images of the enabled folders in `folders`, applying this
     /// configuration's filter and exclusions.
@@ -498,6 +500,11 @@ impl Config {
     /// resolved on disk, not each image, because opening every file is slow
     /// on Windows; links to single image files are not detected.
     pub fn images_in(&self, folders: &[Folder]) -> Result<Vec<PathBuf>, Error> {
+        self.images_counted(folders).map(|(images, _)| images)
+    }
+    /// Like [`Config::images_in`], also returning how many copies of the
+    /// same file were skipped.
+    fn images_counted(&self, folders: &[Folder]) -> Result<(Vec<PathBuf>, usize), Error> {
         let started = std::time::Instant::now();
         let mut filter_time = std::time::Duration::ZERO;
         let mut seen = std::collections::HashSet::new();
@@ -562,7 +569,7 @@ impl Config {
             commit_mb = crate::utilities::commit_mb(),
             "collection scanned"
         );
-        Ok(images)
+        Ok((images, duplicates))
     }
     /// Update a collection for paths reported by a folder watcher without
     /// rescanning every folder. Changed paths and anything below them are
