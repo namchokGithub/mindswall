@@ -6,7 +6,8 @@ publishes it by hand.
 
 ## Branches
 
-- `main` is for development. CI runs on every push to any branch.
+- `main` is for development. CI runs on pushes to `release` and pull requests
+  targeting `release`.
 - `release` holds only what has been released. It is updated by merging
   `main` into it and is never merged back, because everything starts on
   `main`.
@@ -50,16 +51,18 @@ release tag:
 2. In `CHANGELOG.md`, rename `## [Unreleased]` to
    `## [<version>] - <YYYY-MM-DD>` and add a new empty `## [Unreleased]`
    section above it.
-3. Commit, for example `chore(release): prepare <version>`, push `main`, and
-   wait for CI to pass.
-4. Merge `main` into `release`, then tag `release` and push:
+3. Commit, for example `chore(release): prepare <version>`, and push `main`.
+4. Merge `main` into `release`, push it, and wait for CI to pass. Then tag
+   `release` and push the tag:
 
    ```powershell
    git switch release
    git pull
    git merge --ff-only main
+   git push origin release
+   # Wait for CI on release to pass before continuing.
    git tag v<version>
-   git push origin release v<version>
+   git push origin v<version>
    git switch main
    ```
 
@@ -134,8 +137,8 @@ needs administrator rights. Neither build is code-signed.
 The user guide for these files is [installing.md](installing.md); update it
 when the files or their behavior change.
 
-The CI workflow also uploads `mindswall-setup.exe` as an artifact on every
-push, for testing MindsWall Setup without a release.
+The CI workflow also uploads `mindswall-setup.exe` as an artifact on pushes to
+`release` and pull requests targeting `release`, for testing MindsWall Setup.
 
 Before publishing the draft, install with MindsWall Setup and run the portable ZIP on
 Windows 11 as a standard user, and try the changes listed in `CHANGELOG.md`.

@@ -40,7 +40,8 @@ Windows.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on Windows for every push and pull request: it
+`.github/workflows/ci.yml` runs on Windows for pushes to `release` and pull
+requests targeting `release`: it
 builds both frontends, runs the checks above, and uploads the NSIS installer
 and `mindswall-setup.exe` as workflow artifacts. Pushing a `v*.*.*` tag on the
 `release` branch runs `.github/workflows/release.yml`, which builds the

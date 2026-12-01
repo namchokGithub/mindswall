@@ -24,8 +24,10 @@ function run(dir, version) {
   return spawnSync(process.execPath, [path.join(root, 'scripts/set-version.cjs'), version], { cwd: dir, encoding: 'utf8' });
 }
 
-test('updates all project versions without altering dependency versions or release history', t => {
+for (const newline of ['\n', '\r\n']) test(`updates all project versions with ${newline === '\n' ? 'LF' : 'CRLF'} lockfile lines`, t => {
   const dir = fixture(t);
+  const lockPath = path.join(dir, 'Cargo.lock');
+  fs.writeFileSync(lockPath, fs.readFileSync(lockPath, 'utf8').replace(/\r?\n/g, newline));
   const result = run(dir, '2.3.4');
   assert.equal(result.status, 0, result.stderr);
   for (const file of ['ui/package.json', 'installer/ui/package.json', 'src-tauri/tauri.conf.json', 'installer/tauri.conf.json']) {
@@ -43,7 +45,7 @@ test('updates all project versions without altering dependency versions or relea
   }
   const lock = fs.readFileSync(path.join(dir, 'Cargo.lock'), 'utf8');
   for (const name of ['mindswall-core', 'mindswall-cli', 'mindswall-desktop', 'mindswall-setup']) {
-    assert.ok(lock.includes(`name = "${name}"\nversion = "2.3.4"`));
+    assert.ok(lock.includes(`name = "${name}"${newline}version = "2.3.4"`));
   }
   assert.match(fs.readFileSync(path.join(dir, 'ui/src/main.tsx'), 'utf8'), /VERSION 2\.3\.4/);
   const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
