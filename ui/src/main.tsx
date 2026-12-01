@@ -434,9 +434,6 @@ function App() {
                 )}
               </button>
             )}
-            <span className="topline-right" data-tauri-drag-region>
-              <span className="local-dot" /> Offline by design
-            </span>
           </header>
           <div className="content">
             <div className="heading">
