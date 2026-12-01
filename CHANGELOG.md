@@ -41,6 +41,10 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ### Changed
 
+- For long runs: the saved cycle is written at most every five minutes instead
+  of at every change; folder changes are applied within 30 seconds even when
+  files keep changing, and files other than images are ignored; the Gallery's
+  image list is released when the window closes.
 - Caches are smaller (thumbnails 5,000 files / 150 MB, previews 40 / 60 MB,
   edited copies 300 MB), unused thumbnails and previews are removed after 30
   days, and every cache is trimmed at startup and when the window closes.

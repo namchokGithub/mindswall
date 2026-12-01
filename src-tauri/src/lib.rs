@@ -1558,7 +1558,7 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while building MindsWall")
-        .run(|_, event| match event {
+        .run(|app, event| match event {
             // Closing the last window must not quit: the app keeps running
             // in the tray. Quit from the tray passes an exit code.
             tauri::RunEvent::ExitRequested {
@@ -1572,6 +1572,10 @@ pub fn run() {
             } => {
                 mindswall_core::utilities::log_memory("window closed");
                 mindswall_core::utilities::set_previews_wanted(false);
+                // The Gallery's image list is read again when it opens.
+                if let Ok(mut images) = app.state::<GalleryState>().0.lock() {
+                    *images = Vec::new();
+                }
                 std::thread::spawn(mindswall_core::cache::trim_all);
                 mindswall_core::utilities::trim_memory_soon();
             }

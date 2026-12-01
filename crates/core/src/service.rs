@@ -22,6 +22,12 @@ const FILE_SETTLE: Duration = Duration::from_secs(2);
 /// How often connected monitors are listed while any monitor has its own
 /// folders, so connected and disconnected monitors are noticed.
 const MONITOR_CHECK: Duration = Duration::from_secs(10);
+/// Folder changes are applied at most this long after the first one, even
+/// when files keep changing, so a busy folder cannot postpone them forever.
+const FILE_SETTLE_MAX: Duration = Duration::from_secs(30);
+/// The saved cycle is written at most this often while the slideshow runs;
+/// it lists every image shown in the cycle, so it can grow large.
+const CYCLE_SAVE_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// How the slideshow service starts and whether it may hand over control.
 #[derive(Debug, Clone, Default)]
@@ -482,10 +488,20 @@ pub fn run_slideshow_with(
         .map(crate::cycle::load)
         .unwrap_or_default();
     monitors.restore(&saved.monitors);
-    let save_cycles = |playback: &Playback, monitors: &MonitorShows| {
+    let last_cycle_save: std::cell::Cell<Option<Instant>> = std::cell::Cell::new(None);
+    // Writes the cycle when `now` is true or it was last written long enough
+    // ago. A restart loses at most a few minutes of the cycle.
+    let save_cycles_when = |playback: &Playback, monitors: &MonitorShows, now: bool| {
         let Some(path) = cycle_path.as_deref() else {
             return;
         };
+        let recent = last_cycle_save
+            .get()
+            .is_some_and(|saved| saved.elapsed() < CYCLE_SAVE_EVERY);
+        if recent && !now {
+            return;
+        }
+        last_cycle_save.set(Some(Instant::now()));
         let saved = crate::cycle::SavedCycles {
             version: 1,
             main: playback
@@ -498,6 +514,9 @@ pub fn run_slideshow_with(
         if let Err(error) = crate::cycle::save(path, &saved) {
             tracing::warn!(?path, %error, "could not save the slideshow cycle");
         }
+    };
+    let save_cycles = |playback: &Playback, monitors: &MonitorShows| {
+        save_cycles_when(playback, monitors, false);
     };
 
     let show = playback.show.as_mut().expect("initial slideshow exists");
@@ -535,6 +554,8 @@ pub fn run_slideshow_with(
 
     let mut changed_files = HashSet::new();
     let mut files_due: Option<Instant> = None;
+    // When the folder changes waiting in `changed_files` began.
+    let mut files_first: Option<Instant> = None;
     loop {
         let now = Instant::now();
         let wait = earliest([
@@ -550,8 +571,19 @@ pub fn run_slideshow_with(
         };
         match event {
             Ok(Event::Files(paths)) => {
-                changed_files.extend(paths);
-                files_due = Some(Instant::now() + FILE_SETTLE);
+                // Only images and folders matter: other files that exist,
+                // such as downloads in progress, are ignored. Removed paths
+                // are kept, since they may have been folders.
+                let relevant = paths
+                    .into_iter()
+                    .filter(|path| crate::scanner::is_image(path) || !path.is_file());
+                let before = changed_files.len();
+                changed_files.extend(relevant);
+                if changed_files.len() > before || files_due.is_some() {
+                    let now = Instant::now();
+                    let first = files_first.get_or_insert(now);
+                    files_due = Some((now + FILE_SETTLE).min(*first + FILE_SETTLE_MAX));
+                }
             }
             Ok(Event::Control((command, reply))) => {
                 let now = Instant::now();
@@ -562,6 +594,7 @@ pub fn run_slideshow_with(
                             message: "handed over".into(),
                             status: Some(snapshot(&playback, &collages, &monitors)),
                         });
+                        save_cycles_when(&playback, &monitors, true);
                         tracing::info!("slideshow handed over to the desktop app");
                         println!("Slideshow handed over to the MindsWall app.");
                         return Ok(());
@@ -726,6 +759,7 @@ pub fn run_slideshow_with(
                     config = new_config;
                     changed_files.clear();
                     files_due = None;
+                    files_first = None;
                     monitors_due = tracking.then(|| Instant::now() + MONITOR_CHECK);
                     // Drop the old watcher first so folders are not watched twice.
                     drop(watcher.take());
@@ -756,6 +790,7 @@ pub fn run_slideshow_with(
                 }
                 if files_due.is_some_and(|due| now >= due) {
                     files_due = None;
+                    files_first = None;
                     let paths = std::mem::take(&mut changed_files);
                     let before = collection(&playback, &monitors);
                     let mut updated = false;
