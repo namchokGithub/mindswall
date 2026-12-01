@@ -9,6 +9,8 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ### Added
 
+- **Settings** > **Storage** shows the cache size and has **Clear cache**,
+  which keeps the wallpapers shown now and images in History.
 - Profiles can be renamed from **Profiles** > **Rename**; the active profile
   stays active and its settings are kept.
 - **Monitors** > **Solid color** shows one colour on a display instead of a
@@ -22,6 +24,9 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ### Changed
 
+- Caches are smaller (thumbnails 5,000 files / 150 MB, previews 40 / 60 MB,
+  edited copies 300 MB), unused thumbnails and previews are removed after 30
+  days, and every cache is trimmed at startup and when the window closes.
 - While the window is open, a combined wallpaper prepares its Overview preview
   as it is made, so the card updates without decoding the wallpaper again.
 - History shows only the last folder of each image, like **Folders**; select

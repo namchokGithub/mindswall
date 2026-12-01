@@ -40,6 +40,7 @@ import { useRefresh } from "./RefreshButton";
 import { SnackbarProvider, useSnackbar } from "./Snackbar";
 import { FitModeSelect, IntervalSelect } from "./SettingControls";
 import { LoadingBlock, Spinner } from "./Spinner";
+import { StorageSettings } from "./Storage";
 import "./style.css";
 
 type Folder = { path: string; enabled: boolean; recursive: boolean };
@@ -986,6 +987,7 @@ function App() {
                 {page === "settings" && (
                   <UtilitySettings config={config} busy={busy} save={save} />
                 )}
+                {page === "settings" && <StorageSettings />}
                 {page === "settings" && (
                   <HotkeySettings
                     hotkeys={config.hotkeys}

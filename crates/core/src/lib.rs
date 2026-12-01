@@ -1,3 +1,4 @@
+pub mod cache;
 pub mod collage;
 pub mod config;
 pub mod cycle;

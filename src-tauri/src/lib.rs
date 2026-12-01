@@ -537,10 +537,8 @@ fn thumbnail_cache() -> Result<PathBuf, String> {
         .ok_or_else(|| "Cache directory unavailable".into())
 }
 
-const MAX_EDITS: usize = 20;
-const MAX_EDIT_BYTES: u64 = 1024 * 1024 * 1024;
-const MAX_THUMBNAILS: usize = 20_000;
-const MAX_THUMBNAIL_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_EDITS: usize = mindswall_core::cache::EDITS.max_files;
+const MAX_EDIT_BYTES: u64 = mindswall_core::cache::EDITS.max_bytes;
 
 /// Remove old edited copies, keeping any that appear in the wallpaper history
 /// and the names in `also_keep`.
@@ -1269,6 +1267,18 @@ async fn recent_log() -> Result<Vec<String>, String> {
     .await
 }
 
+/// How much each cache folder holds.
+#[tauri::command]
+async fn cache_usage() -> Result<Vec<mindswall_core::cache::Usage>, String> {
+    blocking(|| Ok(mindswall_core::cache::usage())).await
+}
+
+/// Delete cached files except those in use. Returns the bytes freed.
+#[tauri::command]
+async fn clear_cache() -> Result<u64, String> {
+    blocking(|| Ok(mindswall_core::cache::clear())).await
+}
+
 #[tauri::command]
 fn get_autostart(app: tauri::AppHandle) -> Result<bool, String> {
     app.autolaunch().is_enabled().map_err(|e| e.to_string())
@@ -1423,6 +1433,8 @@ pub fn run() {
             apply_profile,
             update_profile,
             rename_profile,
+            cache_usage,
+            clear_cache,
             profile_status,
             delete_profile,
             export_backup,
@@ -1510,23 +1522,8 @@ pub fn run() {
                     *slot = Some(format!("Could not register shortcuts: {error}"));
                 }
             });
-            std::thread::spawn(|| {
-                if let Err(error) = prune_edits(&[]) {
-                    eprintln!("Could not clean the edited image cache: {error}");
-                }
-                let result = thumbnail_cache().and_then(|cache| {
-                    mindswall_core::utilities::prune_cache(
-                        &cache,
-                        MAX_THUMBNAILS,
-                        MAX_THUMBNAIL_BYTES,
-                        &Default::default(),
-                    )
-                    .map_err(|e| e.to_string())
-                });
-                if let Err(error) = result {
-                    eprintln!("Could not clean the thumbnail cache: {error}");
-                }
-            });
+            // Trim every cache to its limits; files in use stay.
+            std::thread::spawn(mindswall_core::cache::trim_all);
             if get_config().is_ok_and(|config| config.folders.iter().any(|folder| folder.enabled)) {
                 let state = app.state::<ServiceState>();
                 let (starting, error) = (state.starting.clone(), state.error.clone());
@@ -1553,6 +1550,7 @@ pub fn run() {
             } => {
                 mindswall_core::utilities::log_memory("window closed");
                 mindswall_core::utilities::set_previews_wanted(false);
+                std::thread::spawn(mindswall_core::cache::trim_all);
                 mindswall_core::utilities::trim_memory_soon();
             }
             _ => {}

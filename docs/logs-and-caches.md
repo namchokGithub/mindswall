@@ -30,6 +30,7 @@ Logs contain local paths and file names; check them before sharing.
 | `collection scanned` | `images`, `scan_ms`, `filter_ms` |
 | `settings reloaded` | `scan_ms`, `apply_ms` |
 | `memory returned to Windows` | `before_mb`, `ram_mb`, `commit_mb` |
+| `cache trimmed` / `cache cleared` | `files`, `freed_mb` |
 | `window opened` / `window closed` | `ram_mb`, `commit_mb` |
 | `monitor colour set` | `monitor`, `color` |
 | `wallpaper changed outside MindsWall; slideshow paused` | – |
@@ -40,15 +41,24 @@ committed, which keeps rising only if memory is never freed).
 
 ## Caches
 
-Caches are in `%LOCALAPPDATA%\MindsWall\cache`:
+Caches are in `%LOCALAPPDATA%\MindsWall\cache`. Each can be made again from
+the original images, so trimming them only costs time later:
 
 | Folder | Holds | Limit |
 | --- | --- | --- |
-| `thumbnails` | Gallery and History thumbnails | 20,000 files or 512 MB, trimmed at startup |
-| `previews` | Overview previews (at most 1600×900) | 100 most recently used, 200 MB |
+| `thumbnails` | Gallery and History thumbnails | 5,000 files, 150 MB, unused for 30 days |
+| `previews` | Overview previews (at most 1600×900) | 40 files, 60 MB, unused for 30 days |
 | `collages` | Combined wallpapers | 10 most recent files |
-| `edits` | Editor copies | 20 most recent (1 GB), plus any listed in History |
+| `edits` | Editor copies | 20 files, 300 MB, plus any listed in History |
 | `solid` | Solid colour images for monitors | 16 most recent |
+
+Every cache is trimmed when the app starts and when its window closes to the
+tray (`cache trimmed`, with `files` and `freed_mb`); oldest files go first,
+and a file counts as used again when it is shown. **Settings** > **Storage**
+shows how much each cache holds, and **Clear cache** deletes them (`cache
+cleared`). Trimming and clearing keep the wallpapers Windows shows now (a
+combined wallpaper or solid colour lives in the cache) and the images in
+History.
 
 ## Memory
 

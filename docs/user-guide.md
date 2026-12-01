@@ -196,6 +196,8 @@ wallpaper at its next change.
   keyboard.
 - Filters (fit, minimum resolution, orientation, aspect ratio), exclusions,
   and combined wallpapers.
+- **Storage**: how much the caches hold, and **Clear cache**; see
+  [logs-and-caches.md](logs-and-caches.md#caches).
 - **Log file**: the current log, with **View log**, **Open folder**, and
   **Copy path**; see [logs-and-caches.md](logs-and-caches.md).
 

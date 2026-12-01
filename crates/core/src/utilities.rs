@@ -219,6 +219,7 @@ pub fn thumbnail(
     meta.modified()?.hash(&mut hash);
     let target = cache.join(format!("{:016x}.png", hash.finish()));
     if target.is_file() {
+        crate::cache::mark_used(&target);
         return Ok(target);
     }
     fs::create_dir_all(cache)?;
@@ -468,8 +469,8 @@ pub fn elapsed_ms(started: std::time::Instant) -> u64 {
 /// Largest preview the app shows for a wallpaper, in pixels.
 pub const PREVIEW_SIZE: (u32, u32) = (1600, 900);
 /// How many previews the cache keeps, and how many bytes at most.
-pub const MAX_PREVIEWS: usize = 100;
-pub const MAX_PREVIEW_BYTES: u64 = 200 * 1024 * 1024;
+pub const MAX_PREVIEWS: usize = crate::cache::PREVIEWS.max_files;
+pub const MAX_PREVIEW_BYTES: u64 = crate::cache::PREVIEWS.max_bytes;
 
 /// Whether the app's window is open. Then a combined wallpaper also writes
 /// the preview that Overview shows, from the image still in memory, instead
@@ -489,7 +490,7 @@ pub fn previews_wanted() -> bool {
 
 /// The folder that keeps wallpaper previews.
 pub fn preview_cache_dir() -> Option<PathBuf> {
-    crate::paths::cache_dir().map(|dir| dir.join("previews"))
+    crate::cache::dir(&crate::cache::PREVIEWS)
 }
 
 /// Where the preview of `path` is cached: named by its path, size, and
