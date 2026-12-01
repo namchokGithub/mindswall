@@ -93,7 +93,9 @@ preview it and see its details, set it as wallpaper, or exclude it. **Excluded**
 restores individual images, and **Settings** restores all exclusions.
 Exclusions ignore letter case and `/` or `\` separators.
 
-**History** shows the 10 most recently applied images with thumbnails. With
+**History** shows the 10 most recently applied images with thumbnails. Each
+entry shows the file name and only its last folder (for example
+`******\wallpapers`); select the folder to copy its full path. With
 more than one display, each entry names its display, and a filter shows one
 display.
 

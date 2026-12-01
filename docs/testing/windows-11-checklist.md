@@ -214,6 +214,9 @@ example from the log.
 - [ ] Reopen the window from the tray: status and preview load immediately
 - [ ] Create more than 20 Editor previews: only the 20 newest stay in
       `%LOCALAPPDATA%\MindsWall\cache\edits`, plus any edited copy in History
+- [ ] History entries show the file name and only the last folder (for
+      example `******\wallpapers`), with no tooltip revealing the full path;
+      selecting the folder copies its full path
 - [ ] Write invalid JSON to `history.json`: History shows an empty list, the
       file is renamed to `history.json.invalid-<timestamp>`, and the next
       wallpaper change is recorded

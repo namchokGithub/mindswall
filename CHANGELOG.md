@@ -20,6 +20,8 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ### Changed
 
+- History shows only the last folder of each image, like **Folders**; select
+  it to copy the full path.
 - A folder added on **Folders** starts turned off and without subfolders, so a
   large folder is not scanned until you turn it on.
 
