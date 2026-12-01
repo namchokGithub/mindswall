@@ -9,6 +9,9 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ### Added
 
+- **Combine layout** > **Grid (v3)** fills the whole screen with up to five
+  images and no empty space, like the Windows lock screen, cropping each by at
+  most 15%. Mosaic stays the default.
 - **Settings** > **Storage** shows the cache size and has **Clear cache**,
   which keeps the wallpapers shown now and images in History.
 - Profiles can be renamed from **Profiles** > **Rename**; the active profile

@@ -47,7 +47,7 @@ type Folder = { path: string; enabled: boolean; recursive: boolean };
 type ProfileStatus = { active: string | null; changed: boolean };
 type Config = {
   theme: ThemeSetting;
-  collage: { enabled: boolean; gap: number; layout: "row" | "mosaic" };
+  collage: { enabled: boolean; gap: number; grid_gap: number; layout: "row" | "mosaic" | "grid" };
 } & {
   version: number;
   folders: Folder[];
@@ -1241,7 +1241,9 @@ function UtilitySettings({
             <small>
               {config.collage.layout === "row"
                 ? "Portrait images side by side at full height, on landscape monitors only."
-                : "Portrait, square, and other images in up to three rows that fill the screen."}
+                : config.collage.layout === "grid"
+                  ? "Up to five images that fill the whole screen with no empty space, like the Windows lock screen. Each image may lose up to 15% at its edges."
+                  : "Portrait, square, and other images in up to three rows that fill the screen."}
             </small>
           </div>
           <Select
@@ -1253,6 +1255,7 @@ function UtilitySettings({
             }
             options={[
               { value: "mosaic", label: "Mosaic (v2)" },
+              { value: "grid", label: "Grid (v3)" },
               { value: "row", label: "Side by side (v1)" },
             ]}
           />
@@ -1260,14 +1263,24 @@ function UtilitySettings({
         <div className="setting-row">
           <div>
             <strong>Space between images</strong>
-            <small>Used when images are combined.</small>
+            <small>
+              {config.collage.layout === "grid"
+                ? "For the Grid layout; it fills the screen without space by default."
+                : "Used when images are combined."}
+            </small>
           </div>
           <Select
             label="Space between combined images"
-            value={config.collage.gap}
+            value={config.collage.layout === "grid" ? config.collage.grid_gap : config.collage.gap}
             disabled={busy || !config.collage.enabled}
             onChange={(gap) =>
-              save({ ...config, collage: { ...config.collage, gap } })
+              save({
+                ...config,
+                collage:
+                  config.collage.layout === "grid"
+                    ? { ...config.collage, grid_gap: gap }
+                    : { ...config.collage, gap },
+              })
             }
             options={[0, 2, 4, 8, 12, 16, 24, 32].map((gap) => ({
               value: gap,

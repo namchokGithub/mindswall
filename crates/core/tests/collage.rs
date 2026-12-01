@@ -403,3 +403,159 @@ fn collage_gap_is_validated() {
     config.collage.gap = collage::MAX_GAP + 1;
     assert!(config.validate().is_err());
 }
+
+/// Check what a Grid plan must guarantee: tiles stay on the monitor, do not
+/// overlap, cover all of it except the gaps, and crop no image by more than
+/// the limit.
+fn assert_valid_grid(plan: &collage::Plan, sizes: &[(u32, u32)], target: (u32, u32), gap: u32) {
+    assert_eq!(plan.tiles.len(), sizes.len());
+    let mut covered = 0u64;
+    for (index, (tile, &(width, height))) in plan.tiles.iter().zip(sizes).enumerate() {
+        assert!(tile.x + tile.width <= target.0 && tile.y + tile.height <= target.1);
+        covered += u64::from(tile.width) * u64::from(tile.height);
+        let shape = f64::from(width) / f64::from(height);
+        let cell = f64::from(tile.width) / f64::from(tile.height);
+        let crop = 1.0 - (shape / cell).min(cell / shape);
+        // Gaps and rounding change a cell's shape slightly beyond the plan.
+        let slack = if gap == 0 { 0.02 } else { 0.08 };
+        assert!(
+            crop <= collage::MAX_GRID_CROP + slack,
+            "tile {index} is cropped by {crop}"
+        );
+        for other in &plan.tiles[index + 1..] {
+            let apart = tile.x + tile.width <= other.x
+                || other.x + other.width <= tile.x
+                || tile.y + tile.height <= other.y
+                || other.y + other.height <= tile.y;
+            assert!(apart, "tiles overlap: {tile:?} {other:?}");
+        }
+    }
+    let area = u64::from(target.0) * u64::from(target.1);
+    if gap == 0 || plan.tiles.len() == 1 {
+        assert_eq!(covered, area, "the grid leaves empty space");
+    } else {
+        assert!(covered < area);
+    }
+}
+
+#[test]
+fn a_grid_fills_the_whole_monitor() {
+    let first = (1200, 1800);
+    let candidates = vec![
+        (p("a.jpg"), (1920, 1080)),
+        (p("b.jpg"), (1080, 1350)),
+        (p("c.jpg"), (1600, 1200)),
+        (p("d.jpg"), (1000, 1500)),
+    ];
+    let plan = collage::plan_grid(first, candidates.clone(), (1920, 1080), 0).unwrap();
+    assert!(!plan.companions.is_empty());
+    assert_valid_grid(&plan, &sizes_of(first, &plan, &candidates), (1920, 1080), 0);
+}
+
+#[test]
+fn a_grid_shows_a_well_fitting_image_alone() {
+    // An image that already fits is not touched at all.
+    assert!(
+        collage::plan_grid(
+            (3840, 2160),
+            vec![(p("a.jpg"), (1000, 1500))],
+            (1920, 1080),
+            0
+        )
+        .is_none()
+    );
+    // One that fits within the crop limit fills the monitor alone when no
+    // other image helps: 16:10 on 16:9 loses about 10% of its height.
+    let plan = collage::plan_grid((1920, 1200), Vec::new(), (1920, 1080), 0).unwrap();
+    assert!(plan.companions.is_empty());
+    assert_valid_grid(&plan, &[(1920, 1200)], (1920, 1080), 0);
+}
+
+#[test]
+fn a_grid_falls_back_to_the_mosaic_when_cropping_would_be_too_much() {
+    // A lone portrait image would lose far more than 15% to fill the
+    // monitor, and with nothing to combine the Mosaic shows it alone too.
+    assert!(collage::plan_grid((1000, 1500), Vec::new(), (1920, 1080), 0).is_none());
+}
+
+#[test]
+fn random_sizes_always_give_valid_grids() {
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut next = |low: u32, high: u32| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        low + ((seed >> 33) as u32) % (high - low + 1)
+    };
+    let targets = [
+        (1920, 1080),
+        (2560, 1440),
+        (3440, 1440),
+        (1080, 1920),
+        (1280, 1024),
+    ];
+    let mut grids = 0;
+    for round in 0..150 {
+        let target = targets[round % targets.len()];
+        let first = (next(400, 4000), next(400, 4000));
+        let candidates: Vec<(PathBuf, (u32, u32))> = (0..next(0, 10))
+            .map(|i| {
+                (
+                    p(&format!("{round}-{i}.jpg")),
+                    (next(400, 4000), next(400, 4000)),
+                )
+            })
+            .collect();
+        let gap = if round % 3 == 0 {
+            next(1, collage::MAX_GAP)
+        } else {
+            0
+        };
+        if let Some(plan) = collage::plan_grid(first, candidates.clone(), target, gap) {
+            let sizes = sizes_of(first, &plan, &candidates);
+            // A plan without full coverage is the Mosaic fallback.
+            if plan.coverage >= 1.0 {
+                grids += 1;
+                assert!(plan.tiles.len() <= 5);
+                assert_valid_grid(&plan, &sizes, target, gap);
+            } else {
+                assert_valid(&plan, &sizes, target);
+            }
+        }
+    }
+    assert!(grids > 40, "only {grids} grids were made");
+}
+
+#[test]
+fn a_grid_is_planned_quickly() {
+    let candidates: Vec<(PathBuf, (u32, u32))> = (0..8)
+        .map(|i| (p(&format!("{i}.jpg")), (1000 + 150 * i, 1500 - 90 * i)))
+        .collect();
+    let started = std::time::Instant::now();
+    collage::plan_grid((1200, 1800), candidates, (3840, 2160), 0);
+    // Generous, so slow test machines pass; a release build takes far less.
+    assert!(started.elapsed() < std::time::Duration::from_secs(3));
+}
+
+#[test]
+fn render_crops_grid_images_to_fill_their_cells() {
+    let dir = tempfile::tempdir().unwrap();
+    let tall = dir.path().join("tall.png");
+    image::RgbImage::from_fn(100, 300, |_, y| {
+        image::Rgb([if y < 100 { 255 } else { 0 }, 0, 0])
+    })
+    .save(&tall)
+    .unwrap();
+    let tile = collage::Tile {
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 200,
+    };
+    let file = collage::render(&[tall], &[tile], (200, 200), &dir.path().join("cache")).unwrap();
+    let canvas = image::open(&file).unwrap().to_rgb8();
+    // The whole canvas is the image (no blurred border), and a portrait image
+    // keeps more of its top: its red upper third reaches into the cell.
+    assert!(canvas.get_pixel(100, 5).0[0] > 200);
+    assert!(canvas.get_pixel(100, 195).0[0] < 60);
+}

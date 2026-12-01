@@ -80,6 +80,9 @@ pub enum CollageLayout {
     /// three rows.
     #[default]
     Mosaic,
+    /// Images that fill the whole monitor without empty space, like the
+    /// Windows lock screen: each is cropped slightly to fit its cell.
+    Grid,
 }
 
 /// Combine images that leave much of a monitor empty with other images.
@@ -90,6 +93,8 @@ pub struct CollageSettings {
     /// Space between images in pixels, filled by the blurred background.
     pub gap: u32,
     pub layout: CollageLayout,
+    /// Space between images in the Grid layout, in pixels.
+    pub grid_gap: u32,
 }
 impl Default for CollageSettings {
     fn default() -> Self {
@@ -97,6 +102,7 @@ impl Default for CollageSettings {
             enabled: false,
             gap: 4,
             layout: CollageLayout::default(),
+            grid_gap: 0,
         }
     }
 }
@@ -220,6 +226,7 @@ impl Config {
             || self.monitor_names.len() > 64
             || self.monitor_colors.len() > 64
             || self.collage.gap > crate::collage::MAX_GAP
+            || self.collage.grid_gap > crate::collage::MAX_GAP
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,

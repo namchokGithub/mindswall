@@ -101,7 +101,7 @@ display.
 
 <!-- Screenshot: images/combined.png (see docs/images/README.md) -->
 
-**Combine images to fill the screen** (**Settings**, off by default) has two
+**Combine images to fill the screen** (**Settings**, off by default) has three
 layouts under **Combine layout** (`collage.layout`):
 
 - **Mosaic (v2)** (`mosaic`, the default): when an image fitted alone would
@@ -111,6 +111,17 @@ layouts under **Combine layout** (`collage.layout`):
   adjustable gap (0–32 px, default 4). A combination must cover clearly more
   (15 points) than the image alone. No image is enlarged more than twice, and
   images more than four times as wide as tall (or the reverse) are not added.
+- **Grid (v3)** (`grid`): like the Windows lock screen, images fill the whole
+  monitor with no empty space. MindsWall tries every way to split the monitor
+  into cells for the image and up to four of the next eight in the cycle,
+  side by side or one above the other, and picks the split whose shape is
+  closest to the monitor, so each image is cropped as little as possible
+  (never more than 15% of its width or height; portrait images keep more of
+  their top). Larger, evenly sized cells and fewer images win near ties, and
+  no image is enlarged more than twice. An image that already fits the
+  monitor is shown as it is, and one that fits within the crop limit may fill
+  it alone. When no split is close enough, the Mosaic layout is used for that
+  image. Its gap (`collage.grid_gap`) is 0 by default.
 - **Side by side (v1)** (`row`): a portrait image on a landscape monitor is
   shown with the next portrait images of the cycle, side by side at full
   height.
