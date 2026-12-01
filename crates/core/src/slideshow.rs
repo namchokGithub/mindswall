@@ -11,9 +11,62 @@ pub struct Slideshow {
     queue: Vec<PathBuf>,
     index: usize,
     shuffle: bool,
+    /// Folder keys for mixing folders evenly; see [`Slideshow::set_mix`].
+    mix: Option<Vec<String>>,
     history: Vec<(PathBuf, usize)>,
     cycle_positions: HashMap<PathBuf, usize>,
     cursor: Option<usize>,
+}
+
+/// A path compared as Windows does: lowercase, with backslashes.
+fn folder_key(path: &Path) -> String {
+    path.to_string_lossy().replace('/', "\\").to_lowercase()
+}
+
+/// Which of `roots` (folder keys) holds `image`: the longest matching one,
+/// or `roots.len()` when none does.
+fn group_of(roots: &[String], image: &Path) -> usize {
+    let key = folder_key(image);
+    roots
+        .iter()
+        .enumerate()
+        .filter(|(_, root)| {
+            let root = root.trim_end_matches('\\');
+            key.len() > root.len() && key.starts_with(root) && key[root.len()..].starts_with('\\')
+        })
+        .max_by_key(|(_, root)| root.len())
+        .map_or(roots.len(), |(index, _)| index)
+}
+
+/// `images` shuffled within each folder of `roots` and then taken one folder
+/// at a time, so small folders appear as often as large ones until they run
+/// out. The folder order is shuffled too.
+pub fn interleave(
+    images: Vec<PathBuf>,
+    roots: &[String],
+    rng: &mut impl rand::Rng,
+) -> Vec<PathBuf> {
+    let mut groups: Vec<Vec<PathBuf>> = vec![Vec::new(); roots.len() + 1];
+    for image in images {
+        let group = group_of(roots, &image);
+        groups[group].push(image);
+    }
+    groups.retain(|group| !group.is_empty());
+    for group in &mut groups {
+        group.shuffle(rng);
+    }
+    groups.shuffle(rng);
+    let total = groups.iter().map(Vec::len).sum();
+    let mut order = Vec::with_capacity(total);
+    let mut groups: Vec<_> = groups.into_iter().map(Vec::into_iter).collect();
+    while order.len() < total {
+        for group in &mut groups {
+            if let Some(image) = group.next() {
+                order.push(image);
+            }
+        }
+    }
+    order
 }
 
 impl Slideshow {
@@ -26,6 +79,7 @@ impl Slideshow {
             queue: Vec::new(),
             index: 0,
             shuffle,
+            mix: None,
             history: Vec::new(),
             cycle_positions: HashMap::new(),
             cursor: None,
@@ -40,14 +94,12 @@ impl Slideshow {
             return &self.history[cursor + 1].0;
         }
         if self.index >= self.queue.len() {
-            self.queue = self.images.clone();
-            if self.shuffle {
-                self.queue.shuffle(&mut rand::rng());
-                if self.queue.len() > 1
-                    && self.history.last().map(|entry| &entry.0) == self.queue.first()
-                {
-                    self.queue.swap(0, 1);
-                }
+            self.queue = self.arranged(self.images.clone());
+            if self.shuffle
+                && self.queue.len() > 1
+                && self.history.last().map(|entry| &entry.0) == self.queue.first()
+            {
+                self.queue.swap(0, 1);
             }
             self.index = 0;
             self.cycle_positions.clear();
@@ -241,28 +293,104 @@ impl Slideshow {
         if !self.queue.is_empty() {
             self.queue.extend(added);
             if reorder {
-                let index = self.index.min(self.queue.len());
-                let unplayed = &mut self.queue[index..];
-                if shuffle {
-                    unplayed.shuffle(&mut rand::rng());
-                } else {
-                    unplayed.sort();
-                }
+                self.shuffle = shuffle;
+                self.rearrange_unplayed();
             }
         }
         self.images = images;
         self.shuffle = shuffle;
         Ok(())
     }
+    /// `images` in playing order: shuffled, mixed by folder, or sorted.
+    fn arranged(&self, mut images: Vec<PathBuf>) -> Vec<PathBuf> {
+        match (&self.mix, self.shuffle) {
+            (_, false) => {
+                images.sort();
+                images
+            }
+            (Some(roots), true) => interleave(images, roots, &mut rand::rng()),
+            (None, true) => {
+                images.shuffle(&mut rand::rng());
+                images
+            }
+        }
+    }
+
+    /// Put the images not yet played in this cycle in playing order again.
+    fn rearrange_unplayed(&mut self) {
+        let index = self.index.min(self.queue.len());
+        let unplayed = self.queue.split_off(index);
+        let unplayed = self.arranged(unplayed);
+        self.queue.extend(unplayed);
+    }
+
+    /// Mix the enabled folders in `folders` evenly while shuffling: one image
+    /// from each folder in turn, instead of one shuffle of all images where a
+    /// large folder dominates. `None` shuffles all images together. Images
+    /// not yet played in this cycle are reordered when the setting changes.
+    pub fn set_mix(&mut self, folders: Option<&[crate::config::Folder]>) {
+        let mix = folders.map(|folders| {
+            folders
+                .iter()
+                .filter(|folder| folder.enabled)
+                .map(|folder| folder_key(&folder.path))
+                .collect::<Vec<_>>()
+        });
+        if mix != self.mix {
+            self.mix = mix;
+            if !self.queue.is_empty() {
+                self.rearrange_unplayed();
+            }
+        }
+    }
+
+    /// The images shown so far in the current cycle, in the order shown.
+    pub fn played(&self) -> Vec<PathBuf> {
+        let mut played: Vec<_> = self.cycle_positions.iter().collect();
+        played.sort_by_key(|(_, position)| **position);
+        played.into_iter().map(|(path, _)| path.clone()).collect()
+    }
+
+    /// Continue a cycle saved with [`Slideshow::played`]: those images count
+    /// as shown, and the next image is one that was not. Images no longer in
+    /// the collection are ignored. When every image was shown, the next image
+    /// starts a new cycle.
+    pub fn restore(&mut self, played: &[PathBuf]) {
+        let images: HashSet<&PathBuf> = self.images.iter().collect();
+        let mut seen = HashSet::new();
+        let played: Vec<PathBuf> = played
+            .iter()
+            .filter(|path| images.contains(path) && seen.insert(*path))
+            .cloned()
+            .collect();
+        if played.is_empty() {
+            return;
+        }
+        let rest = self
+            .images
+            .iter()
+            .filter(|image| !seen.contains(image))
+            .cloned()
+            .collect();
+        let rest = self.arranged(rest);
+        self.cycle_positions = played
+            .iter()
+            .enumerate()
+            .map(|(index, path)| (path.clone(), index + 1))
+            .collect();
+        self.index = played.len();
+        self.queue = played;
+        self.queue.extend(rest);
+        self.history.clear();
+        self.cursor = None;
+    }
+
     pub fn select(&mut self, path: PathBuf) -> Result<(), Error> {
         if !self.images.contains(&path) {
             return Err(Error::InvalidFile(path));
         }
         if self.queue.is_empty() {
-            self.queue = self.images.clone();
-            if self.shuffle {
-                self.queue.shuffle(&mut rand::rng());
-            }
+            self.queue = self.arranged(self.images.clone());
         }
         if let Some(position) = self
             .queue

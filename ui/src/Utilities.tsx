@@ -7,11 +7,12 @@ import { createThumbnailQueue } from "./thumbnailQueue";
 import { GalleryPreview } from "./GalleryPreview";
 import { Select } from "./Select";
 import { LoadingBlock, Spinner } from "./Spinner";
-import { monitorLabel, useMonitors, type MonitorName } from "./Monitors";
+import { PathCopy } from "./PathCopy";
+import { monitorLabel, useMonitors, type MonitorColor, type MonitorName } from "./Monitors";
 
 export type Filter = { min_width: number; min_height: number; orientation: "any" | "landscape" | "portrait" | "square"; aspect_ratio: "any" | "wide" | "wide_ten" | "standard" | "square" };
 export type MonitorFolders = { monitor: string; folders: { path: string; enabled: boolean; recursive: boolean }[] };
-export type UtilityConfig = { excluded: string[]; filter: Filter; fit_mode: string; monitor_folders: MonitorFolders[]; monitor_names: MonitorName[] };
+export type UtilityConfig = { excluded: string[]; filter: Filter; fit_mode: string; monitor_folders: MonitorFolders[]; monitor_names: MonitorName[]; monitor_colors: MonitorColor[] };
 type Page = { paths: string[]; total: number };
 type Entry = { path: string; timestamp: number; monitor: string | null; combined?: string[] };
 type GalleryLayout = "large" | "compact" | "list";
@@ -89,7 +90,7 @@ export function HistoryPage({ names }: { names: MonitorName[] }) {
   const shown = entries.filter(entry => filter === "" || (filter === "main" ? entry.monitor === null : entry.monitor === filter));
   const hasMonitors = targets.length > 0;
   return <><div className="section-title"><div><span className="eyebrow">RECENT MOMENTS</span><h2>Wallpaper history</h2></div><div className="history-tools">{hasMonitors && <Select label="Show history for" value={filter} onChange={setFilter} options={[{ value: "", label: "All monitors" }, { value: "main", label: "Main slideshow" }, ...targets.map(monitor => ({ value: monitor, label: label(monitor) }))]}/>}<RefreshButton label="Refresh history" onRefresh={refresh}/></div></div>
-    {loading ? <LoadingBlock label="Loading history"/> : shown.length === 0 ? <div className="panel empty"><h3>Nothing here yet.</h3><p>{entries.length === 0 ? "Wallpapers you apply will appear here." : "No wallpapers for this monitor in the latest 10 changes."}</p></div> : <div className="panel">{shown.map((entry, index) => <div className="history-row history-entry" key={`${entry.timestamp}-${index}`}><div className="history-thumbnail"><Thumbnail path={entry.path} source="history_thumbnail"/></div><div className="history-details"><strong className="selectable" title={entry.path}>{entry.path.split(/[\\/]/).pop()}</strong><small className="selectable" title={entry.path}>{entry.path}</small><small title={entry.monitor ?? undefined}>{new Date(entry.timestamp * 1000).toLocaleString()}{hasMonitors ? ` · ${label(entry.monitor)}` : ""}{entry.combined?.length ? ` · combined with ${entry.combined.length} more` : ""}</small></div><button className="secondary" onClick={async () => { try { await invoke("reapply_history", { path: entry.path, monitor: entry.monitor }); await refresh(); setNotice("Wallpaper changed."); } catch (e) { setError(String(e)); } }}>Apply again</button></div>)}</div>}
+    {loading ? <LoadingBlock label="Loading history"/> : shown.length === 0 ? <div className="panel empty"><h3>Nothing here yet.</h3><p>{entries.length === 0 ? "Wallpapers you apply will appear here." : "No wallpapers for this monitor in the latest 10 changes."}</p></div> : <div className="panel">{shown.map((entry, index) => <div className="history-row history-entry" key={`${entry.timestamp}-${index}`}><div className="history-thumbnail"><Thumbnail path={entry.path} source="history_thumbnail"/></div><div className="history-details"><strong className="selectable">{entry.path.split(/[\\/]/).pop()}</strong><PathCopy path={entry.path.replace(/[\\/][^\\/]*$/, "")} copied={ok => ok ? setNotice("Folder path copied.") : setError("Could not copy the folder path.")}/><small title={entry.monitor ?? undefined}>{new Date(entry.timestamp * 1000).toLocaleString()}{hasMonitors ? ` · ${label(entry.monitor)}` : ""}{entry.combined?.length ? ` · combined with ${entry.combined.length} more` : ""}</small></div><button className="secondary" onClick={async () => { try { await invoke("reapply_history", { path: entry.path, monitor: entry.monitor }); await refresh(); setNotice("Wallpaper changed."); } catch (e) { setError(String(e)); } }}>Apply again</button></div>)}</div>}
     {hasMonitors && <p className="footnote">History keeps the latest 10 changes across all monitors.</p>}
   </>;
 }

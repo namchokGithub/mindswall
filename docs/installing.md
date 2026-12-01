@@ -4,17 +4,17 @@ MindsWall runs on Windows 11 for the current user. Neither the installer nor
 the portable build needs administrator rights; an elevation (UAC) prompt is
 not expected.
 
-No release has been published yet. This guide describes the planned release
-files; see [releasing.md](releasing.md) for how they are built.
+This guide describes the release files; see [releasing.md](releasing.md) for
+how they are built.
 
 ## Choose a build
 
-| File | Use it when |
-| --- | --- |
-| `MindsWall_<version>_x64-setup.exe` | You want MindsWall installed for your user, with an entry in **Settings** > **Apps**. |
+| File                                     | Use it when                                                                                                    |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `MindsWall_<version>_x64-setup.exe`      | You want MindsWall installed for your user, with an entry in **Settings** > **Apps**.                          |
 | `MindsWall_<version>_x64-nsis-setup.exe` | MindsWall Setup does not work for you. It is the previous installer; use one installer or the other, not both. |
-| `MindsWall_<version>_x64_portable.zip` | You want everything in one folder that you can move or delete, or you want the CLI (`mindswall-cli.exe`). |
-| `SHA256SUMS.txt` | Checking that a download is complete and unchanged. |
+| `MindsWall_<version>_x64_portable.zip`   | You want everything in one folder that you can move or delete, or you want the CLI (`mindswall-cli.exe`).      |
+| `SHA256SUMS.txt`                         | Checking that a download is complete and unchanged.                                                            |
 
 Use one build at a time. The installed and portable apps cannot run at the
 same time.
@@ -41,13 +41,15 @@ The builds are not code-signed, so Windows may warn about them:
 - **Smart App Control** (Windows Security > App & browser control > Smart App
   Control) blocks unsigned apps and offers no **Run anyway**. Turning it off
   cannot be undone without resetting Windows, so consider
-  [building from source](../README.md#desktop-app-development) instead.
+  [building from source](development.md) instead.
 - **Antivirus software** may scan or quarantine a new unsigned program. Check
   the file hash before allowing it.
 
 Code signing is not planned for now, so these warnings remain.
 
 ## 3a. Install with MindsWall Setup
+
+<img alt="MindsWall Installer" src="images/install.png">
 
 1. Run `MindsWall_<version>_x64-setup.exe`.
 2. Select **Next**, then choose the options:
@@ -104,13 +106,14 @@ Notes for the portable build:
 
 ## Where files are kept
 
-| What | Installed | Portable |
-| --- | --- | --- |
-| Settings | `%APPDATA%\MindsWall\config\config.json` | `config\config.json` |
-| History | `%APPDATA%\MindsWall\data\history.json` | `data\history.json` |
-| Logs | `%APPDATA%\MindsWall\data\logs` | `data\logs` |
-| Caches | `%LOCALAPPDATA%\MindsWall\cache` | `cache` |
-| WebView data | `%LOCALAPPDATA%\com.mindswall.desktop` | `data\webview` |
+| What            | Installed                                | Portable             |
+| --------------- | ---------------------------------------- | -------------------- |
+| Settings        | `%APPDATA%\MindsWall\config\config.json` | `config\config.json` |
+| History         | `%APPDATA%\MindsWall\data\history.json`  | `data\history.json`  |
+| Slideshow cycle | `%APPDATA%\MindsWall\data\cycle.json`    | `data\cycle.json`    |
+| Logs            | `%APPDATA%\MindsWall\data\logs`          | `data\logs`          |
+| Caches          | `%LOCALAPPDATA%\MindsWall\cache`         | `cache`              |
+| WebView data    | `%LOCALAPPDATA%\com.mindswall.desktop`   | `data\webview`       |
 
 The first line of each log file shows `portable=true` or `portable=false`.
 **Settings** > **Log file** shows the current log.
@@ -124,6 +127,8 @@ The first line of each log file shows `portable=true` or `portable=false`.
   replacing the programs. The `config`, `data`, and `cache` folders are kept.
 
 ## Uninstall
+
+<img alt="MindsWall Uninstall" src="images/uninstall.png">
 
 - **MindsWall Setup:** **Settings** > **Apps** > **Installed apps** >
   MindsWall > **Uninstall**, or run `uninstall.exe` in the install folder.
@@ -159,5 +164,4 @@ new one.
 
 ## Build from source
 
-See [Desktop app (development)](../README.md#desktop-app-development) in the
-README.
+See [development.md](development.md).

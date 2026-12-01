@@ -60,6 +60,12 @@ run and any relevant checks not run.
 
 ## Git and releases
 
+- To update the application version, run `node scripts/set-version.cjs <major.minor.patch>`
+  from the repository root, then run `cargo check --locked`. Update
+  `CHANGELOG.md` with a section for the new version and its intended release
+  date, moving the applicable Unreleased entries into it and leaving an empty
+  `Unreleased` section above. Preserve previous release history. See
+  `docs/releasing.md` for the remaining release steps.
 - Do not create commits or tags unless the user explicitly requests them.
 - Do not push or create a GitHub Release. Prepare local work and provide the
   user with the relevant push or release command.

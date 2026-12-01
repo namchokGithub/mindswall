@@ -7,7 +7,18 @@ use walkdir::WalkDir;
 #[derive(Debug, Default)]
 pub struct ScanReport {
     pub images: Vec<PathBuf>,
+    /// The size and modification time of each image in `images`, when the
+    /// folder listing reports them (on Windows it does without opening the
+    /// file).
+    pub files: Vec<Option<FileInfo>>,
     pub skipped: Vec<Error>,
+}
+
+/// What the folder listing says about a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FileInfo {
+    pub len: u64,
+    pub modified: std::time::SystemTime,
 }
 
 /// Whether the path has a supported image extension (JPG, JPEG, PNG, BMP).
@@ -56,7 +67,14 @@ pub fn scan_lenient(roots: &[PathBuf], recursive: bool) -> ScanReport {
             match entry {
                 Ok(entry) => {
                     if entry.file_type().is_file() && is_image(entry.path()) {
+                        let info = entry.metadata().ok().and_then(|meta| {
+                            Some(FileInfo {
+                                len: meta.len(),
+                                modified: meta.modified().ok()?,
+                            })
+                        });
                         report.images.push(entry.into_path());
+                        report.files.push(info);
                     }
                 }
                 Err(source) => report.skipped.push(Error::Scan {

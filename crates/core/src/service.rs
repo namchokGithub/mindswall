@@ -22,6 +22,12 @@ const FILE_SETTLE: Duration = Duration::from_secs(2);
 /// How often connected monitors are listed while any monitor has its own
 /// folders, so connected and disconnected monitors are noticed.
 const MONITOR_CHECK: Duration = Duration::from_secs(10);
+/// Folder changes are applied at most this long after the first one, even
+/// when files keep changing, so a busy folder cannot postpone them forever.
+const FILE_SETTLE_MAX: Duration = Duration::from_secs(30);
+/// The saved cycle is written at most this often while the slideshow runs;
+/// it lists every image shown in the cycle, so it can grow large.
+const CYCLE_SAVE_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// How the slideshow service starts and whether it may hand over control.
 #[derive(Debug, Clone, Default)]
@@ -309,6 +315,17 @@ fn show_shared(
     Ok(used)
 }
 
+/// Show a solid colour on one monitor, with an image of that colour at the
+/// monitor's size. It is not recorded in History.
+fn show_color(monitor: &str, color: [u8; 3]) -> Result<(), String> {
+    let dir = crate::solid::cache_dir().ok_or("cache directory unavailable")?;
+    let size = monitor_size(monitor).unwrap_or((1920, 1080));
+    let file = crate::solid::image(&dir, color, size).map_err(|e| e.to_string())?;
+    crate::wallpaper::set_monitor_wallpaper(monitor, &file)?;
+    tracing::info!(%monitor, color = crate::solid::format(color), "monitor colour set");
+    Ok(())
+}
+
 /// Show an image of a monitor's own slideshow; see [`show_shared`].
 fn show_monitor(
     collages: &Collages,
@@ -463,7 +480,47 @@ pub fn run_slideshow_with(
     }
     let mut monitors_due = tracking.then(|| Instant::now() + MONITOR_CHECK);
 
+    // Continue the cycles saved by the last run, so a restart does not
+    // reshuffle and repeat images shown recently.
+    let cycle_path = crate::cycle::path();
+    let saved = cycle_path
+        .as_deref()
+        .map(crate::cycle::load)
+        .unwrap_or_default();
+    monitors.restore(&saved.monitors);
+    let last_cycle_save: std::cell::Cell<Option<Instant>> = std::cell::Cell::new(None);
+    // Writes the cycle when `now` is true or it was last written long enough
+    // ago. A restart loses at most a few minutes of the cycle.
+    let save_cycles_when = |playback: &Playback, monitors: &MonitorShows, now: bool| {
+        let Some(path) = cycle_path.as_deref() else {
+            return;
+        };
+        let recent = last_cycle_save
+            .get()
+            .is_some_and(|saved| saved.elapsed() < CYCLE_SAVE_EVERY);
+        if recent && !now {
+            return;
+        }
+        last_cycle_save.set(Some(Instant::now()));
+        let saved = crate::cycle::SavedCycles {
+            version: 1,
+            main: playback
+                .show
+                .as_ref()
+                .map(|show| show.played())
+                .unwrap_or_default(),
+            monitors: monitors.played(),
+        };
+        if let Err(error) = crate::cycle::save(path, &saved) {
+            tracing::warn!(?path, %error, "could not save the slideshow cycle");
+        }
+    };
+    let save_cycles = |playback: &Playback, monitors: &MonitorShows| {
+        save_cycles_when(playback, monitors, false);
+    };
+
     let show = playback.show.as_mut().expect("initial slideshow exists");
+    show.restore(&saved.main);
     let resumed = options
         .resume
         .as_ref()
@@ -482,6 +539,7 @@ pub fn run_slideshow_with(
         playback.timer.pause(Instant::now());
     }
     monitors.reapply(&monitors.active(), &monitor_again);
+    monitors.apply_colors(monitors.connected(), &show_color);
     // A slideshow handed over from the CLI continues with a wallpaper set
     // by another process; count what is shown now as MindsWall's, so only
     // later changes in Windows pause the slideshow.
@@ -490,11 +548,14 @@ pub fn run_slideshow_with(
             crate::wallpaper::remember_applied(current);
         }
     }
+    save_cycles(&playback, &monitors);
     on_change(&snapshot(&playback, &collages, &monitors), Change::Playback);
     println!("Slideshow running. Press Ctrl+C to stop.");
 
     let mut changed_files = HashSet::new();
     let mut files_due: Option<Instant> = None;
+    // When the folder changes waiting in `changed_files` began.
+    let mut files_first: Option<Instant> = None;
     loop {
         let now = Instant::now();
         let wait = earliest([
@@ -510,8 +571,19 @@ pub fn run_slideshow_with(
         };
         match event {
             Ok(Event::Files(paths)) => {
-                changed_files.extend(paths);
-                files_due = Some(Instant::now() + FILE_SETTLE);
+                // Only images and folders matter: other files that exist,
+                // such as downloads in progress, are ignored. Removed paths
+                // are kept, since they may have been folders.
+                let relevant = paths
+                    .into_iter()
+                    .filter(|path| crate::scanner::is_image(path) || !path.is_file());
+                let before = changed_files.len();
+                changed_files.extend(relevant);
+                if changed_files.len() > before || files_due.is_some() {
+                    let now = Instant::now();
+                    let first = files_first.get_or_insert(now);
+                    files_due = Some((now + FILE_SETTLE).min(*first + FILE_SETTLE_MAX));
+                }
             }
             Ok(Event::Control((command, reply))) => {
                 let now = Instant::now();
@@ -522,6 +594,7 @@ pub fn run_slideshow_with(
                             message: "handed over".into(),
                             status: Some(snapshot(&playback, &collages, &monitors)),
                         });
+                        save_cycles_when(&playback, &monitors, true);
                         tracing::info!("slideshow handed over to the desktop app");
                         println!("Slideshow handed over to the MindsWall app.");
                         return Ok(());
@@ -596,6 +669,7 @@ pub fn run_slideshow_with(
                         if tracking || new_target != target {
                             reapply_shared(&playback, &new_target, &collages);
                             monitors.reapply(&monitors.active(), &monitor_again);
+                            monitors.apply_colors(monitors.connected(), &show_color);
                         }
                         tracing::info!(
                             scan_ms,
@@ -685,12 +759,14 @@ pub fn run_slideshow_with(
                     config = new_config;
                     changed_files.clear();
                     files_due = None;
+                    files_first = None;
                     monitors_due = tracking.then(|| Instant::now() + MONITOR_CHECK);
                     // Drop the old watcher first so folders are not watched twice.
                     drop(watcher.take());
                     watcher = watch(&config, event_tx.clone());
                 }
                 if notify_change {
+                    save_cycles(&playback, &monitors);
                     on_change(&snapshot(&playback, &collages, &monitors), Change::Playback);
                 }
             }
@@ -708,11 +784,13 @@ pub fn run_slideshow_with(
                         );
                         reapply_shared(&playback, &monitors.shared_target(), &collages);
                         monitors.reapply(&added, &monitor_again);
+                        monitors.apply_colors(&added, &show_color);
                         changed = true;
                     }
                 }
                 if files_due.is_some_and(|due| now >= due) {
                     files_due = None;
+                    files_first = None;
                     let paths = std::mem::take(&mut changed_files);
                     let before = collection(&playback, &monitors);
                     let mut updated = false;
@@ -764,8 +842,10 @@ pub fn run_slideshow_with(
                     changed = true;
                 }
                 if let Some(change) = collection_changed {
+                    save_cycles(&playback, &monitors);
                     on_change(&snapshot(&playback, &collages, &monitors), change);
                 } else if changed {
+                    save_cycles(&playback, &monitors);
                     on_change(&snapshot(&playback, &collages, &monitors), Change::Playback);
                 }
             }

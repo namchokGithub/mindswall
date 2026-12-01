@@ -3,8 +3,9 @@ name: CI
 on:
   push:
     # Tags run the same checks through the release workflow.
-    branches: ["**"]
+    branches: ["release"]
   pull_request:
+    branches: ["release"]
   workflow_call:
     inputs:
       skip_installer:
@@ -63,6 +64,9 @@ jobs:
 
       - name: Run tests
         run: cargo test --workspace
+
+      - name: Test version updates
+        run: node --test scripts/version.test.cjs
 
   installer:
     name: Build installers

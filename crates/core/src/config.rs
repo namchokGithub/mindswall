@@ -77,9 +77,20 @@ pub enum CollageLayout {
     /// Portrait images side by side at full height on a landscape monitor.
     Row,
     /// Any image that leaves much of the monitor empty, with others in up to
-    /// three rows.
+    /// three rows of equal height (a justified layout). Saved as `mosaic`,
+    /// its earlier name, so older versions can still read the setting.
     #[default]
-    Mosaic,
+    #[serde(rename = "mosaic", alias = "justified")]
+    Justified,
+    /// Images that fill the whole monitor without empty space, like the
+    /// Windows lock screen: each is cropped slightly to fit its cell.
+    Grid,
+    /// Two to six images chosen for how well their shapes fit together,
+    /// filling the whole monitor (Adaptive Mosaic).
+    Adaptive,
+    /// Whichever of the layouts above suits each image best; an image that
+    /// combines with nothing is shown over a blurred copy of itself.
+    Auto,
 }
 
 /// Combine images that leave much of a monitor empty with other images.
@@ -90,6 +101,8 @@ pub struct CollageSettings {
     /// Space between images in pixels, filled by the blurred background.
     pub gap: u32,
     pub layout: CollageLayout,
+    /// Space between images in the Grid layout, in pixels.
+    pub grid_gap: u32,
 }
 impl Default for CollageSettings {
     fn default() -> Self {
@@ -97,8 +110,15 @@ impl Default for CollageSettings {
             enabled: false,
             gap: 4,
             layout: CollageLayout::default(),
+            grid_gap: 0,
         }
     }
+}
+/// A solid colour shown on one monitor instead of a slideshow, as `#rrggbb`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonitorColor {
+    pub monitor: String,
+    pub color: String,
 }
 /// A name the user gave a monitor, shown instead of its device path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +153,10 @@ pub struct Config {
     pub folders: Vec<Folder>,
     pub interval_seconds: u64,
     pub shuffle: bool,
+    /// While shuffling, take one image from each folder in turn so small
+    /// folders appear as often as large ones.
+    #[serde(default)]
+    pub mix_folders: bool,
     #[serde(default)]
     pub filter: crate::utilities::ImageFilter,
     #[serde(default)]
@@ -153,6 +177,10 @@ pub struct Config {
     /// the name Windows reports for it.
     #[serde(default)]
     pub monitor_names: Vec<MonitorName>,
+    /// Monitors that show a solid colour. A monitor has either a colour or
+    /// its own folders, not both.
+    #[serde(default)]
+    pub monitor_colors: Vec<MonitorColor>,
     #[serde(default)]
     pub theme: Theme,
     #[serde(default)]
@@ -165,6 +193,7 @@ impl Default for Config {
             folders: Vec::new(),
             interval_seconds: 600,
             shuffle: true,
+            mix_folders: false,
             filter: Default::default(),
             excluded: Vec::new(),
             fit_mode: Default::default(),
@@ -173,6 +202,7 @@ impl Default for Config {
             hotkeys: Hotkeys::default(),
             monitor_folders: Vec::new(),
             monitor_names: Vec::new(),
+            monitor_colors: Vec::new(),
             theme: Theme::System,
             collage: CollageSettings::default(),
         }
@@ -202,7 +232,9 @@ impl Config {
             || self.excluded.len() > 100000
             || self.monitor_folders.len() > 64
             || self.monitor_names.len() > 64
+            || self.monitor_colors.len() > 64
             || self.collage.gap > crate::collage::MAX_GAP
+            || self.collage.grid_gap > crate::collage::MAX_GAP
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -219,6 +251,21 @@ impl Config {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     "Invalid or duplicate monitor folders",
+                ));
+            }
+        }
+        let mut colored = std::collections::HashSet::new();
+        for entry in &self.monitor_colors {
+            let key = entry.monitor.to_lowercase();
+            if entry.monitor.trim().is_empty()
+                || entry.monitor.len() > 512
+                || crate::solid::parse(&entry.color).is_none()
+                || monitors.contains(&key)
+                || !colored.insert(key)
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Invalid or duplicate monitor colour",
                 ));
             }
         }
@@ -279,7 +326,10 @@ impl Config {
         config.validate()?;
         Ok(config)
     }
-    pub fn save_profile(&mut self, name: &str) -> io::Result<()> {
+    /// `name` trimmed, if it can name a profile: 1–[`MAX_PROFILE_NAME`]
+    /// characters and not used by another profile (ignoring case). `except`
+    /// is the profile being renamed, which may keep its name in another case.
+    fn check_profile_name<'a>(&self, name: &'a str, except: Option<&str>) -> io::Result<&'a str> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > MAX_PROFILE_NAME {
             return Err(io::Error::new(
@@ -290,6 +340,7 @@ impl Config {
         if self
             .profiles
             .iter()
+            .filter(|p| Some(p.name.as_str()) != except)
             .any(|p| p.name.eq_ignore_ascii_case(name))
         {
             return Err(io::Error::new(
@@ -297,6 +348,10 @@ impl Config {
                 "Profile name already exists",
             ));
         }
+        Ok(name)
+    }
+    pub fn save_profile(&mut self, name: &str) -> io::Result<()> {
+        let name = self.check_profile_name(name, None)?;
         let profile = Profile {
             name: name.to_owned(),
             settings: self.profile_settings(),
@@ -325,6 +380,21 @@ impl Config {
                 .find(|profile| &profile.name == name)
                 .is_some_and(|profile| profile.settings != self.profile_settings())
         })
+    }
+    /// Rename the profile `name` to `new_name`, keeping its settings. The
+    /// active profile stays active under its new name.
+    pub fn rename_profile(&mut self, name: &str, new_name: &str) -> io::Result<()> {
+        let new_name = self.check_profile_name(new_name, Some(name))?.to_owned();
+        let profile = self
+            .profiles
+            .iter_mut()
+            .find(|p| p.name == name)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Profile not found"))?;
+        profile.name = new_name.clone();
+        if self.active_profile.as_deref() == Some(name) {
+            self.active_profile = Some(new_name);
+        }
+        self.validate()
     }
     /// Save the current settings into an existing profile and make it active.
     pub fn update_profile(&mut self, name: &str) -> io::Result<()> {
@@ -409,11 +479,18 @@ impl Config {
         file.persist(path).map_err(|err| err.error)?;
         Ok(())
     }
+    /// The folders to mix evenly for a slideshow of `folders`, when
+    /// [`Config::mix_folders`] is on.
+    pub fn mix_of<'a>(&self, folders: &'a [Folder]) -> Option<&'a [Folder]> {
+        self.mix_folders.then_some(folders)
+    }
     /// Collect the images of all enabled folders. Folders and entries that
     /// cannot be read are logged and skipped so one unavailable location does
     /// not hide the rest of the collection.
     pub fn images(&self) -> Result<Vec<PathBuf>, Error> {
-        self.images_in(&self.folders)
+        let (images, copies) = self.images_counted(&self.folders)?;
+        crate::duplicates::record_main_copies(copies);
+        Ok(images)
     }
     /// Collect the images of the enabled folders in `folders`, applying this
     /// configuration's filter and exclusions.
@@ -423,10 +500,16 @@ impl Config {
     /// resolved on disk, not each image, because opening every file is slow
     /// on Windows; links to single image files are not detected.
     pub fn images_in(&self, folders: &[Folder]) -> Result<Vec<PathBuf>, Error> {
+        self.images_counted(folders).map(|(images, _)| images)
+    }
+    /// Like [`Config::images_in`], also returning how many copies of the
+    /// same file were skipped.
+    fn images_counted(&self, folders: &[Folder]) -> Result<(Vec<PathBuf>, usize), Error> {
         let started = std::time::Instant::now();
         let mut filter_time = std::time::Duration::ZERO;
         let mut seen = std::collections::HashSet::new();
         let mut images = Vec::new();
+        let mut files = std::collections::HashMap::new();
         let excluded: std::collections::HashSet<_> = self
             .excluded
             .iter()
@@ -439,7 +522,7 @@ impl Config {
             for error in &report.skipped {
                 tracing::warn!(%error, "skipping unreadable location");
             }
-            for image in report.images {
+            for (image, info) in report.images.into_iter().zip(report.files) {
                 let identity = crate::utilities::path_key(
                     &image
                         .strip_prefix(&folder.path)
@@ -459,25 +542,34 @@ impl Config {
                     }
                 }
                 if seen.insert(identity) {
+                    if let Some(info) = info {
+                        files.insert(image.clone(), info);
+                    }
                     images.push(image);
                 }
             }
         }
         images.sort();
+        // The same file copied under another name or folder is shown once.
+        let checking = std::time::Instant::now();
+        let duplicates = crate::duplicates::remove_copies(&mut images, &files);
+        let duplicate_ms = crate::utilities::elapsed_ms(checking);
         let total_ms = crate::utilities::elapsed_ms(started);
         let filter_ms = u64::try_from(filter_time.as_millis()).unwrap_or(u64::MAX);
         tracing::info!(
             folders = folders.iter().filter(|f| f.enabled).count(),
             images = images.len(),
-            scan_ms = total_ms.saturating_sub(filter_ms),
+            duplicates,
+            scan_ms = total_ms.saturating_sub(filter_ms + duplicate_ms),
             filter_ms,
+            duplicate_ms,
             total_ms,
             ram_mb = crate::utilities::ram_mb(),
             peak_mb = crate::utilities::peak_ram_mb(),
             commit_mb = crate::utilities::commit_mb(),
             "collection scanned"
         );
-        Ok(images)
+        Ok((images, duplicates))
     }
     /// Update a collection for paths reported by a folder watcher without
     /// rescanning every folder. Changed paths and anything below them are

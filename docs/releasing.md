@@ -4,34 +4,95 @@ Releases are built by `.github/workflows/release.yml` when a version tag is
 pushed. The workflow produces a draft GitHub Release; a maintainer reviews and
 publishes it by hand.
 
+## Branches
+
+- `main` is for development. CI runs on pushes to `release` and pull requests
+  targeting `release`.
+- `release` holds only what has been released. It is updated by merging
+  `main` into it and is never merged back, because everything starts on
+  `main`.
+- Version tags (`v<version>`) are made on `release`. The release workflow
+  fails for a tag that is not on `release`.
+
+```
+main     ──●──●──●──●──●──●──
+              \        \
+release  ──────●────────●────
+              v1.0.0   v1.1.0
+```
+
+On GitHub, protect `release` (no force pushes or deletion, CI must pass) and
+limit who can create `v*` tags.
+
 ## Version bump
 
-The version appears in these files and must match the tag:
+From the repository root, update the development version everywhere with:
+
+```powershell
+node scripts/set-version.cjs 1.2.3
+```
+
+Use the intended `major.minor.patch` version. The script validates the version
+and the expected entries before writing files. It updates the README's
+development version, UI footer, and the following files, which must match the
+release tag:
 
 - `crates/core/Cargo.toml`
 - `crates/cli/Cargo.toml`
 - `src-tauri/Cargo.toml`
 - `src-tauri/tauri.conf.json`
-- `ui/package.json` (and `ui/package-lock.json`, updated by
-  `npm --prefix ui version <version> --no-git-tag-version`)
+- `ui/package.json` and `ui/package-lock.json`
 - `installer/Cargo.toml`
 - `installer/tauri.conf.json`
-- `installer/ui/package.json` (and `installer/ui/package-lock.json`, updated
-  by `npm --prefix installer/ui version <version> --no-git-tag-version`)
+- `installer/ui/package.json` and `installer/ui/package-lock.json`
+- `Cargo.lock`
 
-The UI footer in `ui/src/main.tsx` also shows the version; update it too.
-
-1. Update the versions above and run `cargo check` so `Cargo.lock` follows.
+1. On `main`, run the version script above and then `cargo check --locked`.
 2. In `CHANGELOG.md`, rename `## [Unreleased]` to
    `## [<version>] - <YYYY-MM-DD>` and add a new empty `## [Unreleased]`
    section above it.
-3. Commit, for example `chore(release): prepare <version>`.
-4. Tag and push:
+3. Commit, for example `chore(release): prepare <version>`, and push `main`.
+4. Merge `main` into `release`, push it, and wait for CI to pass. Then tag
+   `release` and push the tag:
 
    ```powershell
+   git switch release
+   git pull
+   git merge --ff-only main
+   git push origin release
+   # Wait for CI on release to pass before continuing.
    git tag v<version>
-   git push origin main v<version>
+   git push origin v<version>
+   git switch main
    ```
+
+   The first time, create the branch from `main` instead of merging:
+   `git switch -c release`, then `git push -u origin release`.
+
+   `--ff-only` stops if `release` has commits that are not on `main`, such
+   as a hotfix that was not made on `main` first; see below.
+
+## Hotfix
+
+To fix a released version without releasing other work from `main`:
+
+1. Fix and commit on `main` first, so the fix is not lost later.
+2. Copy the fix to `release`, bump the patch version (for example 1.0.1) and
+   the changelog there, then tag:
+
+   ```powershell
+   git switch release
+   git cherry-pick <commit>
+   # Update the versions and CHANGELOG.md for <version>, then commit.
+   git tag v<version>
+   git push origin release v<version>
+   git switch main
+   ```
+
+3. Bring the version and changelog changes back to `main` (cherry-pick that
+   commit), so the next release continues from them. After a hotfix,
+   `release` has its own commits, so the next update of `release` is
+   `git merge main` instead of `git merge --ff-only main`.
 
 ## What the workflow does
 
@@ -76,8 +137,8 @@ needs administrator rights. Neither build is code-signed.
 The user guide for these files is [installing.md](installing.md); update it
 when the files or their behavior change.
 
-The CI workflow also uploads `mindswall-setup.exe` as an artifact on every
-push, for testing MindsWall Setup without a release.
+The CI workflow also uploads `mindswall-setup.exe` as an artifact on pushes to
+`release` and pull requests targeting `release`, for testing MindsWall Setup.
 
 Before publishing the draft, install with MindsWall Setup and run the portable ZIP on
-Windows 11 as a standard user and follow `docs/testing/windows-11-checklist.md`.
+Windows 11 as a standard user, and try the changes listed in `CHANGELOG.md`.

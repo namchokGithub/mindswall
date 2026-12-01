@@ -1,5 +1,13 @@
 //! Combined wallpapers: an image that leaves much of a monitor empty is shown
-//! with other images in rows, like a mosaic, over a blurred copy of it.
+//! with other images in rows of equal height (a justified layout) over a
+//! blurred copy of it, or in
+//! a grid that fills the whole monitor.
+
+mod adaptive;
+mod auto;
+
+pub use adaptive::{crop_loss, plan_adaptive};
+pub use auto::{Choice, plan_auto};
 
 use crate::config::{CollageLayout, CollageSettings};
 use image::{DynamicImage, ImageEncoder, RgbImage, imageops::FilterType};
@@ -53,6 +61,9 @@ pub struct Plan {
     pub tiles: Vec<Tile>,
     /// The share of the monitor covered by images, from 0 to 1.
     pub coverage: f64,
+    /// The shape of an Adaptive Mosaic layout, without its images, so the
+    /// same arrangement is not chosen again soon. `None` for other layouts.
+    pub layout: Option<String>,
 }
 
 fn ratio((width, height): (u32, u32)) -> f64 {
@@ -150,7 +161,7 @@ fn layout(
 }
 
 /// Choose images to show with `first` on a `target` sized monitor and lay
-/// them out in rows, like a mosaic.
+/// them out in rows of equal height (a justified layout).
 ///
 /// `first` is combined only when, fitted alone, it leaves much of the
 /// monitor empty. Companions are chosen from the first usable candidates
@@ -203,7 +214,276 @@ pub fn plan(
         companions: chosen.into_iter().map(|i| pool[i].0.clone()).collect(),
         tiles,
         coverage,
+        layout: None,
     })
+}
+
+/// Most images in a Grid wallpaper, including the first.
+const GRID_IMAGES: usize = 5;
+/// The most each image may lose to cropping in the Grid layout, as a share of
+/// its width or height.
+pub const MAX_GRID_CROP: f64 = 0.15;
+/// An image that fits the monitor this well is shown alone, as it is.
+const FITS_ALONE: f64 = 0.99;
+/// No Grid cell may be smaller than this share of the monitor.
+const MIN_GRID_CELL: f64 = 0.05;
+
+/// A Grid layout: images in cells made by splitting the monitor again and
+/// again, side by side or one above the other (a guillotine partition).
+#[derive(Debug, Clone, Copy)]
+enum Node {
+    Leaf(usize),
+    /// `vertical` puts the parts side by side; otherwise one above the other.
+    Split {
+        vertical: bool,
+        first: u32,
+        second: u32,
+    },
+}
+
+/// Every Grid layout of up to [`GRID_IMAGES`] of `ratios` (width / height)
+/// that includes item 0, with the shape (width / height) it has when no
+/// image is cropped.
+fn grid_layouts(ratios: &[f64]) -> (Vec<Node>, Vec<(f64, u32, u32)>) {
+    let count = ratios.len();
+    let mut nodes = Vec::new();
+    // For each set of items (a bit mask), its layouts as (shape, node).
+    let mut layouts: Vec<Vec<(f64, u32)>> = vec![Vec::new(); 1 << count];
+    let mut masks: Vec<u32> = (1..(1u32 << count))
+        .filter(|mask| mask.count_ones() as usize <= GRID_IMAGES)
+        .collect();
+    masks.sort_by_key(|mask| mask.count_ones());
+    for mask in masks {
+        let mut options = Vec::new();
+        if mask.count_ones() == 1 {
+            let item = mask.trailing_zeros() as usize;
+            nodes.push(Node::Leaf(item));
+            options.push((ratios[item], (nodes.len() - 1) as u32));
+        } else {
+            // Each split once: the part holding the lowest item comes first.
+            let lowest = 1u32 << mask.trailing_zeros();
+            let mut part = (mask - 1) & mask;
+            while part > 0 {
+                if part & lowest != 0 {
+                    let rest = mask & !part;
+                    for &(a, first) in &layouts[part as usize] {
+                        for &(b, second) in &layouts[rest as usize] {
+                            for vertical in [true, false] {
+                                let shape = if vertical {
+                                    a + b
+                                } else {
+                                    1.0 / (1.0 / a + 1.0 / b)
+                                };
+                                nodes.push(Node::Split {
+                                    vertical,
+                                    first,
+                                    second,
+                                });
+                                options.push((shape, (nodes.len() - 1) as u32));
+                            }
+                        }
+                    }
+                }
+                part = (part - 1) & mask;
+            }
+        }
+        layouts[mask as usize] = options;
+    }
+    let with_first = layouts
+        .iter()
+        .enumerate()
+        .filter(|(mask, _)| mask & 1 == 1)
+        .flat_map(|(mask, options)| {
+            options
+                .iter()
+                .map(move |&(shape, node)| (shape, node, mask as u32))
+        })
+        .collect();
+    (nodes, with_first)
+}
+
+/// The cells of `node` inside the rectangle `(x, y, width, height)`, each
+/// sized for its image's shape before stretching, as `(item, x, y, w, h)`.
+fn grid_cells(
+    nodes: &[Node],
+    ratios: &[f64],
+    node: u32,
+    rect: (f64, f64, f64, f64),
+    cells: &mut Vec<(usize, f64, f64, f64, f64)>,
+) {
+    let (x, y, width, height) = rect;
+    match nodes[node as usize] {
+        Node::Leaf(item) => cells.push((item, x, y, width, height)),
+        Node::Split {
+            vertical,
+            first,
+            second,
+        } => {
+            let shape = |node: u32| grid_shape(nodes, ratios, node);
+            let (a, b) = (shape(first), shape(second));
+            if vertical {
+                // Side by side at the same height: widths follow the shapes.
+                let split = width * a / (a + b);
+                grid_cells(nodes, ratios, first, (x, y, split, height), cells);
+                grid_cells(
+                    nodes,
+                    ratios,
+                    second,
+                    (x + split, y, width - split, height),
+                    cells,
+                );
+            } else {
+                // One above the other at the same width: heights follow 1/shape.
+                let split = height * (1.0 / a) / (1.0 / a + 1.0 / b);
+                grid_cells(nodes, ratios, first, (x, y, width, split), cells);
+                grid_cells(
+                    nodes,
+                    ratios,
+                    second,
+                    (x, y + split, width, height - split),
+                    cells,
+                );
+            }
+        }
+    }
+}
+
+fn grid_shape(nodes: &[Node], ratios: &[f64], node: u32) -> f64 {
+    match nodes[node as usize] {
+        Node::Leaf(item) => ratios[item],
+        Node::Split {
+            vertical,
+            first,
+            second,
+        } => {
+            let (a, b) = (
+                grid_shape(nodes, ratios, first),
+                grid_shape(nodes, ratios, second),
+            );
+            if vertical {
+                a + b
+            } else {
+                1.0 / (1.0 / a + 1.0 / b)
+            }
+        }
+    }
+}
+
+/// Choose images to show with `first` and arrange them so they fill the
+/// whole `target` monitor without empty space, like the Windows lock screen.
+///
+/// Every way to split the monitor into cells for `first` and up to four of
+/// the first usable candidates is tried. Stretching a layout to the monitor
+/// crops each image by the same share, so the layout whose shape is closest
+/// to the monitor's crops least; it must stay within [`MAX_GRID_CROP`].
+/// Larger, evenly sized cells and fewer images win near ties, and no image is
+/// enlarged more than twice. An image that already fits the monitor is shown
+/// alone; when no layout is close enough, the Justified layout is used instead.
+pub fn plan_grid(
+    first: (u32, u32),
+    candidates: impl IntoIterator<Item = (PathBuf, (u32, u32))>,
+    target: (u32, u32),
+    gap: u32,
+) -> Option<Plan> {
+    let valid = |(width, height): (u32, u32)| width > 0 && height > 0;
+    if !valid(first) || !valid(target) || coverage_alone(first, target) >= FITS_ALONE {
+        return None;
+    }
+    let candidates: Vec<(PathBuf, (u32, u32))> = candidates
+        .into_iter()
+        .take(SCAN_LIMIT)
+        .filter(|(_, size)| valid(*size) && (1.0 / MAX_SHAPE..=MAX_SHAPE).contains(&ratio(*size)))
+        .take(POOL)
+        .collect();
+    let sizes: Vec<(u32, u32)> = std::iter::once(first)
+        .chain(candidates.iter().map(|(_, size)| *size))
+        .collect();
+    let ratios: Vec<f64> = sizes.iter().map(|&size| ratio(size)).collect();
+    let (nodes, layouts) = grid_layouts(&ratios);
+    let (width, height) = (f64::from(target.0), f64::from(target.1));
+    let screen = width / height;
+    let mut best: Option<(f64, u32, f64)> = None;
+    for (shape, node, mask) in layouts {
+        let crop = 1.0 - (shape / screen).min(screen / shape);
+        if crop > MAX_GRID_CROP {
+            continue;
+        }
+        let mut cells = Vec::new();
+        grid_cells(&nodes, &ratios, node, (0.0, 0.0, width, height), &mut cells);
+        let areas: Vec<f64> = cells
+            .iter()
+            .map(|cell| cell.3 * cell.4 / (width * height))
+            .collect();
+        let smallest = areas.iter().copied().fold(f64::INFINITY, f64::min);
+        let largest = areas.iter().copied().fold(0.0, f64::max);
+        if smallest < MIN_GRID_CELL {
+            continue;
+        }
+        let enlarged = cells.iter().any(|&(item, _, _, w, h)| {
+            let (iw, ih) = (f64::from(sizes[item].0), f64::from(sizes[item].1));
+            (w / iw).max(h / ih) > MAX_UPSCALE
+        });
+        if enlarged {
+            continue;
+        }
+        let extra = mask.count_ones() as f64 - 1.0;
+        let score = -crop - 0.03 * (largest / smallest).ln() - IMAGE_COST * extra;
+        if best.as_ref().is_none_or(|best| score > best.0) {
+            best = Some((score, node, crop));
+        }
+    }
+    let Some((_, node, crop)) = best else {
+        return plan(first, candidates, target, gap);
+    };
+    let mut cells = Vec::new();
+    grid_cells(&nodes, &ratios, node, (0.0, 0.0, width, height), &mut cells);
+    // The first image's tile comes first, then the companions in their order.
+    cells.sort_by_key(|cell| cell.0);
+    let tiles = cells_to_tiles(
+        cells.iter().map(|&(_, x, y, w, h)| (x, y, w, h)),
+        (width, height),
+        gap,
+    );
+    let companions = cells
+        .iter()
+        .filter(|cell| cell.0 > 0)
+        .map(|cell| candidates[cell.0 - 1].0.clone())
+        .collect();
+    tracing::debug!(crop, images = cells.len(), "grid layout chosen");
+    Some(Plan {
+        companions,
+        tiles,
+        coverage: 1.0,
+        layout: None,
+    })
+}
+
+/// Pixel tiles for cells `(x, y, width, height)` that split a `width` ×
+/// `height` monitor. Rounding shared edges the same way leaves no seams; a
+/// gap is taken only from edges inside the monitor.
+fn cells_to_tiles(
+    cells: impl IntoIterator<Item = (f64, f64, f64, f64)>,
+    (width, height): (f64, f64),
+    gap: u32,
+) -> Vec<Tile> {
+    let half = f64::from(gap) / 2.0;
+    cells
+        .into_iter()
+        .map(|(x, y, w, h)| {
+            let inset =
+                |edge: f64, outer: bool, toward: f64| if outer { edge } else { edge + toward };
+            let left = inset(x, x < 0.5, half).round();
+            let top = inset(y, y < 0.5, half).round();
+            let right = inset(x + w, x + w > width - 0.5, -half).round();
+            let bottom = inset(y + h, y + h > height - 0.5, -half).round();
+            Tile {
+                x: left as u32,
+                y: top as u32,
+                width: (right - left).max(1.0) as u32,
+                height: (bottom - top).max(1.0) as u32,
+            }
+        })
+        .collect()
 }
 
 /// The full-height width of an image on a monitor `target_height` tall, rounded up.
@@ -268,6 +548,7 @@ pub fn plan_row(
         companions,
         tiles,
         coverage: covered as f64 / f64::from(target_width),
+        layout: None,
     })
 }
 
@@ -311,13 +592,26 @@ pub fn render(
 
     // Decode, scale, and draw one image at a time, each only at its tile's
     // size, so at most one source image is in memory next to the canvas.
+    // Tiles that cover the whole monitor need no blurred background.
+    let covered: u64 = tiles
+        .iter()
+        .map(|tile| u64::from(tile.width) * u64::from(tile.height))
+        .sum();
+    let filled = covered >= u64::from(width) * u64::from(height);
     let mut resizer = fast_image_resize::Resizer::new();
     let mut canvas: Option<RgbImage> = None;
     for (path, tile) in images.iter().zip(tiles) {
-        let image = crate::utilities::open_scaled(path, (tile.width, tile.height))?;
+        let source = crate::utilities::dimensions(path)?;
+        let image =
+            crate::utilities::open_scaled(path, cover_size(source, (tile.width, tile.height)))?;
         if canvas.is_none() {
-            canvas = Some(background(&mut resizer, &image, target)?);
+            canvas = Some(if filled {
+                RgbImage::new(width, height)
+            } else {
+                background(&mut resizer, &image, target)?
+            });
         }
+        let image = crop_to(image, (tile.width, tile.height));
         let scaled = crate::utilities::resize_rgb(
             &mut resizer,
             image,
@@ -342,10 +636,50 @@ pub fn render(
     )?;
     io::Write::flush(&mut writer)?;
     drop(writer);
-    drop(canvas);
     temp.persist(&file).map_err(|e| io::Error::other(e.error))?;
+    // While the app's window is open, Overview shows a preview of this
+    // wallpaper; make it now from the canvas instead of decoding the file
+    // again. Failing only means Overview makes it later.
+    if crate::utilities::previews_wanted()
+        && let Some(previews) = crate::utilities::preview_cache_dir()
+        && let Err(error) = crate::utilities::preview_from(&file, &canvas, &previews)
+    {
+        tracing::warn!(%error, "could not prepare the preview of a combined wallpaper");
+    }
+    drop(canvas);
     crate::utilities::trim_memory_soon();
     Ok(file)
+}
+
+/// The size `source` is scaled to so it covers `tile`, cropping what is left
+/// over; the decoder needs at least this much.
+fn cover_size((width, height): (u32, u32), (tile_width, tile_height): (u32, u32)) -> (u32, u32) {
+    let scale = (f64::from(tile_width) / f64::from(width.max(1)))
+        .max(f64::from(tile_height) / f64::from(height.max(1)));
+    let side = |length: u32| ((f64::from(length) * scale).ceil() as u32).max(1);
+    (side(width), side(height))
+}
+
+/// `image` cropped to the shape of `tile`. Width is cut evenly from both
+/// sides; height from the bottom more than the top for portrait images,
+/// whose subject is usually in the upper part, and evenly otherwise. Images
+/// that already have the tile's shape are left as they are.
+fn crop_to(image: DynamicImage, (tile_width, tile_height): (u32, u32)) -> DynamicImage {
+    let (width, height) = (image.width(), image.height());
+    let wanted = f64::from(tile_width) / f64::from(tile_height);
+    let shape = f64::from(width) / f64::from(height);
+    if (shape / wanted - 1.0).abs() < 0.005 {
+        return image;
+    }
+    if shape > wanted {
+        let crop_width = ((f64::from(height) * wanted).round() as u32).clamp(1, width);
+        image.crop_imm((width - crop_width) / 2, 0, crop_width, height)
+    } else {
+        let crop_height = ((f64::from(width) / wanted).round() as u32).clamp(1, height);
+        let spare = height - crop_height;
+        let top = if height > width { spare / 3 } else { spare / 2 };
+        image.crop_imm(0, top, width, crop_height)
+    }
 }
 
 /// A blurred, darkened copy of `image` that covers `target`. Blurring a
@@ -397,6 +731,9 @@ pub struct Collages {
     span: Cell<bool>,
     cache: Option<PathBuf>,
     shown: RefCell<VecDeque<Shown>>,
+    /// The arrangements of the latest Adaptive Mosaic layouts, newest last,
+    /// so the next one differs.
+    recent: RefCell<VecDeque<String>>,
 }
 
 impl Collages {
@@ -406,6 +743,7 @@ impl Collages {
             span: Cell::new(config.fit_mode == crate::utilities::FitMode::Span),
             cache: crate::paths::cache_dir().map(|dir| dir.join("collages")),
             shown: RefCell::new(VecDeque::new()),
+            recent: RefCell::new(VecDeque::new()),
         }
     }
 
@@ -485,9 +823,37 @@ impl Collages {
             .collect();
         let sizes_ms = elapsed_ms(started) - monitor_ms;
         let settings = self.settings.get();
-        let planned = match settings.layout {
-            CollageLayout::Row => plan_row(first_size, candidates, size, settings.gap),
-            CollageLayout::Mosaic => plan(first_size, candidates, size, settings.gap),
+        let recent: Vec<String> = self.recent.borrow().iter().cloned().collect();
+        let (planned, layout) = match settings.layout {
+            CollageLayout::Row => (
+                plan_row(first_size, candidates, size, settings.gap),
+                "side by side",
+            ),
+            CollageLayout::Justified => (
+                plan(first_size, candidates, size, settings.gap),
+                "justified",
+            ),
+            CollageLayout::Grid => (
+                plan_grid(first_size, candidates, size, settings.grid_gap),
+                "grid",
+            ),
+            CollageLayout::Adaptive => (
+                plan_adaptive(first_size, candidates, size, settings.grid_gap, &recent),
+                "adaptive",
+            ),
+            CollageLayout::Auto => {
+                match plan_auto(
+                    first_size,
+                    candidates,
+                    size,
+                    settings.gap,
+                    settings.grid_gap,
+                    &recent,
+                ) {
+                    Some((plan, choice)) => (Some(plan), choice.name()),
+                    None => (None, "auto"),
+                }
+            }
         };
         let plan_ms = elapsed_ms(started) - monitor_ms - sizes_ms;
         let Some(plan) = planned else {
@@ -510,6 +876,7 @@ impl Collages {
             Ok(file) => {
                 tracing::info!(
                     target,
+                    layout,
                     companions = combined.len(),
                     monitor_ms,
                     sizes_ms,
@@ -527,6 +894,13 @@ impl Collages {
                 return None;
             }
         };
+        if let Some(layout) = plan.layout {
+            let mut recent = self.recent.borrow_mut();
+            recent.push_back(layout);
+            while recent.len() > adaptive::RECENT_LAYOUTS {
+                recent.pop_front();
+            }
+        }
         self.remember(Shown {
             target: target.to_owned(),
             first: first.to_owned(),

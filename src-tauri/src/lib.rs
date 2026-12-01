@@ -102,6 +102,17 @@ fn parse_hotkeys(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tray_intervals_match_the_settings_and_keep_the_current_one() {
+        assert_eq!(format_interval(60), "1 minute");
+        assert_eq!(format_interval(600), "10 minutes");
+        assert_eq!(format_interval(3600), "1 hour");
+        assert_eq!(format_interval(21600), "6 hours");
+        assert_eq!(format_interval(90), "90 seconds");
+        assert_eq!(tray_intervals(600), TRAY_INTERVALS.to_vec());
+        assert_eq!(tray_intervals(120)[..2], [120, 60]);
+    }
     #[test]
     fn rejects_invalid_and_equivalent_shortcuts() {
         let mut hotkeys = mindswall_core::config::Hotkeys {
@@ -192,6 +203,31 @@ async fn blocking<T: Send + 'static>(
         .map_err(|e| e.to_string())?
 }
 
+/// The intervals offered in the tray, the same as in the app's settings.
+const TRAY_INTERVALS: [u64; 9] = [60, 300, 600, 900, 1800, 3600, 21600, 43200, 86400];
+
+/// An interval as the app's settings show it, such as "10 minutes".
+fn format_interval(seconds: u64) -> String {
+    let (count, unit) = if seconds.is_multiple_of(3600) {
+        (seconds / 3600, "hour")
+    } else if seconds.is_multiple_of(60) {
+        (seconds / 60, "minute")
+    } else {
+        (seconds, "second")
+    };
+    format!("{count} {unit}{}", if count == 1 { "" } else { "s" })
+}
+
+/// The tray's "Change picture every" choices: the usual intervals, plus the
+/// current one first when it is not among them.
+fn tray_intervals(current: u64) -> Vec<u64> {
+    let mut intervals = TRAY_INTERVALS.to_vec();
+    if !intervals.contains(&current) {
+        intervals.insert(0, current);
+    }
+    intervals
+}
+
 fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let mut builder = MenuBuilder::new(app)
         .text("open", "Open MindsWall")
@@ -199,7 +235,23 @@ fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .text("next", "Next")
         .text("pause", "Pause")
         .text("resume", "Resume");
-    if let Ok(config) = get_config()
+    let config = get_config().ok();
+    if let Some(config) = &config {
+        let mut submenu = SubmenuBuilder::new(app, "Change picture every");
+        for seconds in tray_intervals(config.interval_seconds) {
+            let item = CheckMenuItem::with_id(
+                app,
+                format!("interval_{seconds}"),
+                format_interval(seconds),
+                true,
+                seconds == config.interval_seconds,
+                None::<&str>,
+            )?;
+            submenu = submenu.item(&item);
+        }
+        builder = builder.item(&submenu.build()?);
+    }
+    if let Some(config) = config
         && !config.profiles.is_empty()
     {
         let mut submenu = SubmenuBuilder::new(app, "Profiles");
@@ -333,6 +385,20 @@ fn update_profile(app: tauri::AppHandle, name: String) -> Result<String, String>
         .map_err(|e| e.to_string())?;
     refresh_tray(&app);
     Ok("Profile updated.".into())
+}
+
+/// Rename a profile, keeping its settings and whether it is active.
+#[tauri::command]
+fn rename_profile(app: tauri::AppHandle, name: String, new_name: String) -> Result<String, String> {
+    let mut config = get_config()?;
+    config
+        .rename_profile(&name, &new_name)
+        .map_err(|e| e.to_string())?;
+    config
+        .save(&Config::default_path().map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    refresh_tray(&app);
+    Ok("Profile renamed.".into())
 }
 
 #[derive(serde::Serialize)]
@@ -471,12 +537,8 @@ fn thumbnail_cache() -> Result<PathBuf, String> {
         .ok_or_else(|| "Cache directory unavailable".into())
 }
 
-const MAX_EDITS: usize = 20;
-const MAX_EDIT_BYTES: u64 = 1024 * 1024 * 1024;
-const MAX_THUMBNAILS: usize = 20_000;
-const MAX_PREVIEWS: usize = 100;
-const MAX_PREVIEW_BYTES: u64 = 200 * 1024 * 1024;
-const MAX_THUMBNAIL_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_EDITS: usize = mindswall_core::cache::EDITS.max_files;
+const MAX_EDIT_BYTES: u64 = mindswall_core::cache::EDITS.max_bytes;
 
 /// Remove old edited copies, keeping any that appear in the wallpaper history
 /// and the names in `also_keep`.
@@ -874,8 +936,11 @@ fn config_warning() -> Option<String> {
 }
 
 #[tauri::command]
-async fn save_config(config: Config) -> Result<String, String> {
-    blocking(move || save_config_inner(config)).await
+async fn save_config(app: tauri::AppHandle, config: Config) -> Result<String, String> {
+    let result = blocking(move || save_config_inner(config)).await;
+    // The tray shows the interval and the active profile.
+    refresh_tray(&app);
+    result
 }
 
 fn save_config_inner(config: Config) -> Result<String, String> {
@@ -1153,9 +1218,12 @@ fn current_preview_inner(path: PathBuf) -> Result<Vec<u8>, String> {
             .map(ToOwned::to_owned)
             .into_iter()
             .collect();
-        if let Err(error) =
-            mindswall_core::utilities::prune_cache(&cache, MAX_PREVIEWS, MAX_PREVIEW_BYTES, &keep)
-        {
+        if let Err(error) = mindswall_core::utilities::prune_cache(
+            &cache,
+            mindswall_core::utilities::MAX_PREVIEWS,
+            mindswall_core::utilities::MAX_PREVIEW_BYTES,
+            &keep,
+        ) {
             eprintln!("Could not clean the preview cache: {error}");
         }
     }
@@ -1163,8 +1231,7 @@ fn current_preview_inner(path: PathBuf) -> Result<Vec<u8>, String> {
 }
 
 fn preview_cache() -> Result<PathBuf, String> {
-    mindswall_core::paths::cache_dir()
-        .map(|dir| dir.join("previews"))
+    mindswall_core::utilities::preview_cache_dir()
         .ok_or_else(|| "Cache directory unavailable".into())
 }
 
@@ -1198,6 +1265,38 @@ async fn recent_log() -> Result<Vec<String>, String> {
         None => Ok(Vec::new()),
     })
     .await
+}
+
+/// How many copies of the same file the latest scan skipped.
+#[tauri::command]
+fn duplicate_count() -> usize {
+    mindswall_core::duplicates::main_copies()
+}
+
+/// Forget what is known about duplicate files and scan the collection again.
+/// Returns the copies found by that scan.
+#[tauri::command]
+async fn recheck_duplicates() -> Result<usize, String> {
+    blocking(|| {
+        mindswall_core::duplicates::forget();
+        if ipc::send(Command::Status).is_ok() {
+            ipc::send(Command::Reload).map_err(|e| format!("Could not scan again: {e}"))?;
+        }
+        Ok(mindswall_core::duplicates::main_copies())
+    })
+    .await
+}
+
+/// How much each cache folder holds.
+#[tauri::command]
+async fn cache_usage() -> Result<Vec<mindswall_core::cache::Usage>, String> {
+    blocking(|| Ok(mindswall_core::cache::usage())).await
+}
+
+/// Delete cached files except those in use. Returns the bytes freed.
+#[tauri::command]
+async fn clear_cache() -> Result<u64, String> {
+    blocking(|| Ok(mindswall_core::cache::clear())).await
 }
 
 #[tauri::command]
@@ -1257,6 +1356,9 @@ fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     match builder.build() {
         Ok(window) => {
             mindswall_core::utilities::log_memory("window opened");
+            // Combined wallpapers prepare their Overview preview while the
+            // window is open.
+            mindswall_core::utilities::set_previews_wanted(true);
             let _ = window.set_focus();
             Ok(())
         }
@@ -1350,6 +1452,11 @@ pub fn run() {
             save_profile,
             apply_profile,
             update_profile,
+            rename_profile,
+            cache_usage,
+            duplicate_count,
+            recheck_duplicates,
+            clear_cache,
             profile_status,
             delete_profile,
             export_backup,
@@ -1371,6 +1478,24 @@ pub fn run() {
                     "open" => show_main_window(app),
                     "quit" => app.exit(0),
                     action => {
+                        if let Some(seconds) = action
+                            .strip_prefix("interval_")
+                            .and_then(|value| value.parse::<u64>().ok())
+                        {
+                            let handle = app.clone();
+                            std::thread::spawn(move || {
+                                let result = get_config().and_then(|mut config| {
+                                    config.interval_seconds = seconds;
+                                    save_config_inner(config)
+                                });
+                                if let Err(error) = result {
+                                    eprintln!("Could not change the interval: {error}");
+                                }
+                                refresh_tray(&handle);
+                                let _ = handle.emit("config-changed", ());
+                            });
+                            return;
+                        }
                         if let Some(index) = action
                             .strip_prefix("profile_")
                             .and_then(|value| value.parse::<usize>().ok())
@@ -1419,23 +1544,8 @@ pub fn run() {
                     *slot = Some(format!("Could not register shortcuts: {error}"));
                 }
             });
-            std::thread::spawn(|| {
-                if let Err(error) = prune_edits(&[]) {
-                    eprintln!("Could not clean the edited image cache: {error}");
-                }
-                let result = thumbnail_cache().and_then(|cache| {
-                    mindswall_core::utilities::prune_cache(
-                        &cache,
-                        MAX_THUMBNAILS,
-                        MAX_THUMBNAIL_BYTES,
-                        &Default::default(),
-                    )
-                    .map_err(|e| e.to_string())
-                });
-                if let Err(error) = result {
-                    eprintln!("Could not clean the thumbnail cache: {error}");
-                }
-            });
+            // Trim every cache to its limits; files in use stay.
+            std::thread::spawn(mindswall_core::cache::trim_all);
             if get_config().is_ok_and(|config| config.folders.iter().any(|folder| folder.enabled)) {
                 let state = app.state::<ServiceState>();
                 let (starting, error) = (state.starting.clone(), state.error.clone());
@@ -1448,7 +1558,7 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while building MindsWall")
-        .run(|_, event| match event {
+        .run(|app, event| match event {
             // Closing the last window must not quit: the app keeps running
             // in the tray. Quit from the tray passes an exit code.
             tauri::RunEvent::ExitRequested {
@@ -1461,6 +1571,12 @@ pub fn run() {
                 ..
             } => {
                 mindswall_core::utilities::log_memory("window closed");
+                mindswall_core::utilities::set_previews_wanted(false);
+                // The Gallery's image list is read again when it opens.
+                if let Ok(mut images) = app.state::<GalleryState>().0.lock() {
+                    *images = Vec::new();
+                }
+                std::thread::spawn(mindswall_core::cache::trim_all);
                 mindswall_core::utilities::trim_memory_soon();
             }
             _ => {}

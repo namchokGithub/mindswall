@@ -1,5 +1,5 @@
 use mindswall_core::{
-    config::{Config, Folder, MonitorFolders, MonitorName},
+    config::{Config, Folder, MonitorColor, MonitorFolders, MonitorName},
     monitors::{MonitorShows, SharedTarget},
 };
 use std::{
@@ -10,7 +10,14 @@ use std::{
 };
 
 fn image(path: &Path) {
-    image::RgbImage::new(4, 3).save(path).unwrap();
+    // Each file gets its own pixels; identical files count as one image.
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let [a, b, c, _] = NEXT
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        .to_le_bytes();
+    image::RgbImage::from_pixel(4, 3, image::Rgb([a, b, c]))
+        .save(path)
+        .unwrap();
 }
 
 fn folder(path: &Path) -> Folder {
@@ -239,4 +246,79 @@ fn monitor_names_default_to_empty_in_older_configs() {
         serde_json::from_str(r#"{"version":1,"folders":[],"interval_seconds":600,"shuffle":true}"#)
             .unwrap();
     assert!(config.monitor_names.is_empty());
+}
+
+#[test]
+fn monitors_with_a_colour_leave_the_main_slideshow() {
+    let dir = tempfile::tempdir().unwrap();
+    let (main, left) = (dir.path().join("main"), dir.path().join("left"));
+    for folder in [&main, &left] {
+        fs::create_dir(folder).unwrap();
+        image(&folder.join("a.png"));
+    }
+    let mut config = config(&main, &left);
+    config.monitor_colors = vec![MonitorColor {
+        monitor: "middle".into(),
+        color: "#000000".into(),
+    }];
+    assert!(config.validate().is_ok());
+    assert!(MonitorShows::is_configured(&Config {
+        monitor_folders: Vec::new(),
+        ..config.clone()
+    }));
+    let mut shows = MonitorShows::default();
+    shows.configure(&config);
+    shows.set_connected(vec!["left".into(), "middle".into(), "right".into()]);
+    assert_eq!(
+        shows.shared_target(),
+        SharedTarget::Monitors(vec!["right".into()])
+    );
+    // Only coloured monitors get their colour; others are left alone.
+    let applied = RefCell::new(Vec::new());
+    shows.apply_colors(
+        &["left".into(), "middle".into(), "gone".into()],
+        &|monitor: &str, color: [u8; 3]| {
+            applied.borrow_mut().push((monitor.to_owned(), color));
+            Ok(())
+        },
+    );
+    assert_eq!(*applied.borrow(), [("middle".to_owned(), [0, 0, 0])]);
+    // A coloured monitor alone still keeps the main slideshow off it.
+    config.monitor_folders.clear();
+    shows.configure(&config);
+    assert_eq!(
+        shows.shared_target(),
+        SharedTarget::Monitors(vec!["left".into(), "right".into()])
+    );
+    shows.set_connected(vec!["left".into()]);
+    assert_eq!(shows.shared_target(), SharedTarget::Desktop);
+}
+
+#[test]
+fn monitor_colours_are_validated() {
+    let colored = |monitor: &str, color: &str| MonitorColor {
+        monitor: monitor.into(),
+        color: color.into(),
+    };
+    let mut config = Config {
+        monitor_colors: vec![colored("left", "#102030")],
+        ..Config::default()
+    };
+    assert!(config.validate().is_ok());
+    config.monitor_colors = vec![colored("left", "black")];
+    assert!(config.validate().is_err());
+    config.monitor_colors = vec![colored("left", "#000000"), colored("LEFT", "#ffffff")];
+    assert!(config.validate().is_err());
+    // A monitor has either its own folders or a colour.
+    config.monitor_colors = vec![colored("left", "#000000")];
+    config.monitor_folders = vec![MonitorFolders {
+        monitor: "Left".into(),
+        folders: Vec::new(),
+    }];
+    assert!(config.validate().is_err());
+    // Older configurations without colours still load.
+    let older: Config =
+        serde_json::from_str(r#"{"version":1,"folders":[],"interval_seconds":600,"shuffle":true}"#)
+            .unwrap();
+    assert!(older.monitor_colors.is_empty());
 }

@@ -1,5 +1,8 @@
+pub mod cache;
 pub mod collage;
 pub mod config;
+pub mod cycle;
+pub mod duplicates;
 pub mod editor;
 pub mod explorer;
 pub mod history;
@@ -12,6 +15,7 @@ pub mod scanner;
 pub mod scheduler;
 pub mod service;
 pub mod slideshow;
+pub mod solid;
 pub mod utilities;
 pub mod wallpaper;
 use std::path::PathBuf;

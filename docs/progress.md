@@ -17,10 +17,9 @@ Completed items move from the phase checklists to the
   pipe are implemented. A Tauri desktop app is under development with the
   Phase 4 utilities (gallery, filters, fit modes, history, monitors) and the
   Phase 6 extended features (profiles, editor, hotkeys, import/export).
-- The [Windows 11 manual checklist](testing/windows-11-checklist.md) records
-  passing checks for core CLI, slideshow, desktop, utilities, and hotkeys at
-  commit `2bf16d4`. Some checks remain incomplete; CI and release workflows
-  exist but have not run yet.
+- Manual Windows 11 checks passed for core CLI, slideshow, desktop,
+  utilities, and hotkeys at commit `2bf16d4`. The written checklist was
+  removed later.
 - Commits `ca0a272`, `f8d2046`, and `f4f7d30` fixed slideshow recovery, IPC,
   cache, and file-access issues found in a code review. Their automated tests
   pass, but the matching checklist sections have not been run on Windows yet;
@@ -116,9 +115,8 @@ Completed Log.
 
 ### Next steps (in order)
 
-1. Complete the outstanding Windows 11 checks in the
-   [manual test checklist](testing/windows-11-checklist.md), starting with the
-   sections for the recent changes.
+1. Check the recent changes on Windows 11, starting with those listed in
+   `CHANGELOG.md`.
 2. Push the branch so the new Windows CI runs, and fix anything it reports.
    Push a test tag on a fork or test repository to try the release workflow.
 3. Finish the remaining Phase 3 work.

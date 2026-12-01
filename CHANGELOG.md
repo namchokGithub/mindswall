@@ -5,6 +5,58 @@ All notable changes to MindsWall are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). See
 [docs/releasing.md](docs/releasing.md) for the release process.
 
+## [Unreleased]
+
+## [1.1.0] - 2026-12-01
+
+### Added
+
+- The same image file copied under another name or folder is shown once;
+  files are compared by size, then their first 64 KB, then in full, so most
+  are never opened. **Settings** > **Storage** shows how many copies were
+  skipped, and **Check again** compares the files again.
+- **Combine layout** > **Auto** picks Side by side, Justified, Grid, or Adaptive
+  Mosaic for each image from its size, planning only the one or two that suit
+  it, and shows an image that combines with nothing over a blurred copy of
+  itself instead of empty bars.
+- **Combine layout** > **Adaptive Mosaic (v4)** fills the screen with two to
+  six images chosen for how well their shapes fit together, in balanced cells
+  made by recursive splits, cropping each by at most 15% and avoiding the last
+  five arrangements.
+- **Combine layout** > **Grid (v3)** fills the whole screen with up to five
+  images and no empty space, like the Windows lock screen, cropping each by at
+  most 15%. Justified stays the default.
+- **Combine layout** > **Mosaic (v2)** is now called **Justified (v2)**, after
+  how it lays images out (rows of equal height); saved settings are kept.
+- **Settings** > **Storage** shows the cache size and has **Clear cache**,
+  which keeps the wallpapers shown now and images in History.
+- Profiles can be renamed from **Profiles** > **Rename**; the active profile
+  stays active and its settings are kept.
+- **Monitors** > **Solid color** shows one colour on a display instead of a
+  slideshow, while other displays keep theirs; it is not added to History.
+- The slideshow cycle is saved, so images shown before a restart do not
+  repeat until every image has been shown.
+- **Settings** > **Mix folders evenly** takes one image from each folder in
+  turn while shuffling, so small folders appear as often as large ones.
+- The tray menu has **Change picture every** to change the interval without
+  opening the window.
+
+### Changed
+
+- For long runs: the saved cycle is written at most every five minutes instead
+  of at every change; folder changes are applied within 30 seconds even when
+  files keep changing, and files other than images are ignored; the Gallery's
+  image list is released when the window closes.
+- Caches are smaller (thumbnails 5,000 files / 150 MB, previews 40 / 60 MB,
+  edited copies 300 MB), unused thumbnails and previews are removed after 30
+  days, and every cache is trimmed at startup and when the window closes.
+- While the window is open, a combined wallpaper prepares its Overview preview
+  as it is made, so the card updates without decoding the wallpaper again.
+- History shows only the last folder of each image, like **Folders**; select
+  it to copy the full path.
+- A folder added on **Folders** starts turned off and without subfolders, so a
+  large folder is not scanned until you turn it on.
+
 ## [1.0.0] - 2026-11-28
 
 ### Added

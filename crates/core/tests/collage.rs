@@ -314,7 +314,7 @@ fn the_last_image_of_a_cycle_is_not_a_replay() {
     .unwrap();
 }
 
-/// Portrait PNG files that combine into a mosaic on a 400 × 200 monitor.
+/// Portrait PNG files that combine into rows on a 400 × 200 monitor.
 fn portraits(dir: &std::path::Path, count: usize) -> Vec<PathBuf> {
     (0..count)
         .map(|index| {
@@ -389,12 +389,15 @@ fn collage_gap_is_validated() {
     assert_eq!(config.collage.gap, 4);
     assert_eq!(
         config.collage.layout,
-        mindswall_core::config::CollageLayout::Mosaic
+        mindswall_core::config::CollageLayout::Justified
     );
-    // Settings saved before the layout choice existed use the mosaic.
+    // Settings saved before the layout choice existed use the Justified layout.
     let older: mindswall_core::config::CollageSettings =
         serde_json::from_str(r#"{"enabled":true,"gap":8}"#).unwrap();
-    assert_eq!(older.layout, mindswall_core::config::CollageLayout::Mosaic);
+    assert_eq!(
+        older.layout,
+        mindswall_core::config::CollageLayout::Justified
+    );
     let row: mindswall_core::config::CollageSettings =
         serde_json::from_str(r#"{"enabled":true,"gap":8,"layout":"row"}"#).unwrap();
     assert_eq!(row.layout, mindswall_core::config::CollageLayout::Row);
@@ -402,4 +405,415 @@ fn collage_gap_is_validated() {
     assert!(config.validate().is_ok());
     config.collage.gap = collage::MAX_GAP + 1;
     assert!(config.validate().is_err());
+}
+
+/// Check what a Grid plan must guarantee: tiles stay on the monitor, do not
+/// overlap, cover all of it except the gaps, and crop no image by more than
+/// the limit.
+fn assert_valid_grid(plan: &collage::Plan, sizes: &[(u32, u32)], target: (u32, u32), gap: u32) {
+    assert_eq!(plan.tiles.len(), sizes.len());
+    let mut covered = 0u64;
+    for (index, (tile, &(width, height))) in plan.tiles.iter().zip(sizes).enumerate() {
+        assert!(tile.x + tile.width <= target.0 && tile.y + tile.height <= target.1);
+        covered += u64::from(tile.width) * u64::from(tile.height);
+        let shape = f64::from(width) / f64::from(height);
+        let cell = f64::from(tile.width) / f64::from(tile.height);
+        let crop = 1.0 - (shape / cell).min(cell / shape);
+        // Gaps and rounding change a cell's shape slightly beyond the plan.
+        let slack = if gap == 0 { 0.02 } else { 0.08 };
+        assert!(
+            crop <= collage::MAX_GRID_CROP + slack,
+            "tile {index} is cropped by {crop}"
+        );
+        for other in &plan.tiles[index + 1..] {
+            let apart = tile.x + tile.width <= other.x
+                || other.x + other.width <= tile.x
+                || tile.y + tile.height <= other.y
+                || other.y + other.height <= tile.y;
+            assert!(apart, "tiles overlap: {tile:?} {other:?}");
+        }
+    }
+    let area = u64::from(target.0) * u64::from(target.1);
+    if gap == 0 || plan.tiles.len() == 1 {
+        assert_eq!(covered, area, "the grid leaves empty space");
+    } else {
+        assert!(covered < area);
+    }
+}
+
+#[test]
+fn a_grid_fills_the_whole_monitor() {
+    let first = (1200, 1800);
+    let candidates = vec![
+        (p("a.jpg"), (1920, 1080)),
+        (p("b.jpg"), (1080, 1350)),
+        (p("c.jpg"), (1600, 1200)),
+        (p("d.jpg"), (1000, 1500)),
+    ];
+    let plan = collage::plan_grid(first, candidates.clone(), (1920, 1080), 0).unwrap();
+    assert!(!plan.companions.is_empty());
+    assert_valid_grid(&plan, &sizes_of(first, &plan, &candidates), (1920, 1080), 0);
+}
+
+#[test]
+fn a_grid_shows_a_well_fitting_image_alone() {
+    // An image that already fits is not touched at all.
+    assert!(
+        collage::plan_grid(
+            (3840, 2160),
+            vec![(p("a.jpg"), (1000, 1500))],
+            (1920, 1080),
+            0
+        )
+        .is_none()
+    );
+    // One that fits within the crop limit fills the monitor alone when no
+    // other image helps: 16:10 on 16:9 loses about 10% of its height.
+    let plan = collage::plan_grid((1920, 1200), Vec::new(), (1920, 1080), 0).unwrap();
+    assert!(plan.companions.is_empty());
+    assert_valid_grid(&plan, &[(1920, 1200)], (1920, 1080), 0);
+}
+
+#[test]
+fn a_grid_falls_back_to_the_justified_layout_when_cropping_would_be_too_much() {
+    // A lone portrait image would lose far more than 15% to fill the
+    // monitor, and with nothing to combine the Justified layout shows it alone too.
+    assert!(collage::plan_grid((1000, 1500), Vec::new(), (1920, 1080), 0).is_none());
+}
+
+#[test]
+fn random_sizes_always_give_valid_grids() {
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut next = |low: u32, high: u32| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        low + ((seed >> 33) as u32) % (high - low + 1)
+    };
+    let targets = [
+        (1920, 1080),
+        (2560, 1440),
+        (3440, 1440),
+        (1080, 1920),
+        (1280, 1024),
+    ];
+    let mut grids = 0;
+    for round in 0..150 {
+        let target = targets[round % targets.len()];
+        let first = (next(400, 4000), next(400, 4000));
+        let candidates: Vec<(PathBuf, (u32, u32))> = (0..next(0, 10))
+            .map(|i| {
+                (
+                    p(&format!("{round}-{i}.jpg")),
+                    (next(400, 4000), next(400, 4000)),
+                )
+            })
+            .collect();
+        let gap = if round % 3 == 0 {
+            next(1, collage::MAX_GAP)
+        } else {
+            0
+        };
+        if let Some(plan) = collage::plan_grid(first, candidates.clone(), target, gap) {
+            let sizes = sizes_of(first, &plan, &candidates);
+            // A plan without full coverage is the Justified fallback.
+            if plan.coverage >= 1.0 {
+                grids += 1;
+                assert!(plan.tiles.len() <= 5);
+                assert_valid_grid(&plan, &sizes, target, gap);
+            } else {
+                assert_valid(&plan, &sizes, target);
+            }
+        }
+    }
+    assert!(grids > 40, "only {grids} grids were made");
+}
+
+#[test]
+fn a_grid_is_planned_quickly() {
+    let candidates: Vec<(PathBuf, (u32, u32))> = (0..8)
+        .map(|i| (p(&format!("{i}.jpg")), (1000 + 150 * i, 1500 - 90 * i)))
+        .collect();
+    let started = std::time::Instant::now();
+    collage::plan_grid((1200, 1800), candidates, (3840, 2160), 0);
+    // Generous, so slow test machines pass; a release build takes far less.
+    assert!(started.elapsed() < std::time::Duration::from_secs(3));
+}
+
+#[test]
+fn render_crops_grid_images_to_fill_their_cells() {
+    let dir = tempfile::tempdir().unwrap();
+    let tall = dir.path().join("tall.png");
+    image::RgbImage::from_fn(100, 300, |_, y| {
+        image::Rgb([if y < 100 { 255 } else { 0 }, 0, 0])
+    })
+    .save(&tall)
+    .unwrap();
+    let tile = collage::Tile {
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 200,
+    };
+    let file = collage::render(&[tall], &[tile], (200, 200), &dir.path().join("cache")).unwrap();
+    let canvas = image::open(&file).unwrap().to_rgb8();
+    // The whole canvas is the image (no blurred border), and a portrait image
+    // keeps more of its top: its red upper third reaches into the cell.
+    assert!(canvas.get_pixel(100, 5).0[0] > 200);
+    assert!(canvas.get_pixel(100, 195).0[0] < 60);
+}
+
+#[test]
+fn the_justified_layout_keeps_its_saved_name() {
+    use mindswall_core::config::{CollageLayout, CollageSettings};
+    let saved = serde_json::to_string(&CollageSettings::default()).unwrap();
+    assert!(saved.contains(r#""layout":"mosaic""#), "{saved}");
+    let read: CollageSettings = serde_json::from_str(r#"{"layout":"justified"}"#).unwrap();
+    assert_eq!(read.layout, CollageLayout::Justified);
+}
+
+#[test]
+fn an_adaptive_mosaic_fills_the_monitor_with_two_to_six_images() {
+    let first = (1000, 1500);
+    let candidates: Vec<(PathBuf, (u32, u32))> = [
+        (1920, 1080),
+        (1080, 1350),
+        (1600, 1200),
+        (1200, 1800),
+        (2000, 1000),
+        (1200, 1200),
+        (900, 1600),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, &size)| (p(&format!("{i}.jpg")), size))
+    .collect();
+    let plan = collage::plan_adaptive(first, candidates.clone(), (1920, 1080), 0, &[]).unwrap();
+    assert!(plan.layout.is_some());
+    assert!((2..=6).contains(&plan.tiles.len()));
+    assert_valid_grid(&plan, &sizes_of(first, &plan, &candidates), (1920, 1080), 0);
+}
+
+#[test]
+fn an_adaptive_mosaic_picks_images_by_shape_not_order() {
+    // Eight very tall strips come first; only the ninth image completes a
+    // portrait image to the monitor's shape.
+    let first = (1000, 1500);
+    let mut candidates: Vec<(PathBuf, (u32, u32))> = (0..8)
+        .map(|i| (p(&format!("strip{i}.jpg")), (1000, 3800)))
+        .collect();
+    candidates.push((p("match.jpg"), (1650, 1500)));
+    let plan = collage::plan_adaptive(first, candidates.clone(), (1920, 1080), 0, &[]).unwrap();
+    assert!(
+        plan.companions.contains(&p("match.jpg")),
+        "{:?}",
+        plan.companions
+    );
+}
+
+#[test]
+fn an_adaptive_mosaic_avoids_recent_arrangements() {
+    let first = (1080, 1350);
+    let candidates: Vec<(PathBuf, (u32, u32))> = (0..10)
+        .map(|i| (p(&format!("{i}.jpg")), (1000 + 120 * i, 1300 - 40 * i)))
+        .collect();
+    let plan = collage::plan_adaptive(first, candidates.clone(), (1920, 1080), 0, &[]).unwrap();
+    let layout = plan.layout.clone().unwrap();
+    let again = collage::plan_adaptive(
+        first,
+        candidates,
+        (1920, 1080),
+        0,
+        std::slice::from_ref(&layout),
+    )
+    .unwrap();
+    assert_ne!(again.layout.unwrap(), layout);
+}
+
+#[test]
+fn an_adaptive_mosaic_leaves_fitting_images_alone_and_falls_back() {
+    assert!(
+        collage::plan_adaptive(
+            (3840, 2160),
+            vec![(p("a.jpg"), (1000, 1500))],
+            (1920, 1080),
+            0,
+            &[]
+        )
+        .is_none()
+    );
+    // Nothing to combine: the Grid layout shows a 16:10 image alone, cropped.
+    let plan = collage::plan_adaptive((1920, 1200), Vec::new(), (1920, 1080), 0, &[]).unwrap();
+    assert!(plan.layout.is_none() && plan.companions.is_empty());
+}
+
+#[test]
+fn random_sizes_always_give_valid_adaptive_mosaics() {
+    let mut seed = 0x51ed_2701_93c4_1a7b_u64;
+    let mut next = |low: u32, high: u32| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        low + ((seed >> 33) as u32) % (high - low + 1)
+    };
+    let targets = [
+        (1920, 1080),
+        (2560, 1440),
+        (3440, 1440),
+        (1080, 1920),
+        (1280, 1024),
+    ];
+    let mut adaptive = 0;
+    for round in 0..120 {
+        let target = targets[round % targets.len()];
+        let first = (next(400, 4000), next(400, 4000));
+        let candidates: Vec<(PathBuf, (u32, u32))> = (0..next(0, 30))
+            .map(|i| {
+                (
+                    p(&format!("{round}-{i}.jpg")),
+                    (next(400, 4000), next(400, 4000)),
+                )
+            })
+            .collect();
+        let gap = if round % 4 == 0 {
+            next(1, collage::MAX_GAP)
+        } else {
+            0
+        };
+        let recent = Vec::new();
+        if let Some(plan) = collage::plan_adaptive(first, candidates.clone(), target, gap, &recent)
+        {
+            let sizes = sizes_of(first, &plan, &candidates);
+            if plan.layout.is_some() {
+                adaptive += 1;
+                assert!((2..=6).contains(&plan.tiles.len()));
+                assert_valid_grid(&plan, &sizes, target, gap);
+            } else if plan.coverage >= 1.0 {
+                assert_valid_grid(&plan, &sizes, target, gap);
+            } else {
+                assert_valid(&plan, &sizes, target);
+            }
+        }
+    }
+    assert!(adaptive > 50, "only {adaptive} adaptive layouts were made");
+}
+
+#[test]
+fn an_adaptive_mosaic_is_planned_quickly() {
+    let candidates: Vec<(PathBuf, (u32, u32))> = (0..30)
+        .map(|i| (p(&format!("{i}.jpg")), (800 + 97 * i, 2400 - 53 * i)))
+        .collect();
+    let started = std::time::Instant::now();
+    collage::plan_adaptive((1200, 1800), candidates, (3840, 2160), 0, &[]);
+    // Generous for slow test machines; a release build takes far less.
+    assert!(started.elapsed() < std::time::Duration::from_secs(3));
+}
+
+fn mixed_candidates() -> Vec<(PathBuf, (u32, u32))> {
+    [
+        (1920, 1080),
+        (1080, 1350),
+        (1600, 1200),
+        (1200, 1800),
+        (2000, 1000),
+        (1200, 1200),
+        (900, 1600),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, &size)| (p(&format!("{i}.jpg")), size))
+    .collect()
+}
+
+#[test]
+fn auto_leaves_a_fitting_image_alone() {
+    assert!(
+        collage::plan_auto((3840, 2160), mixed_candidates(), (1920, 1080), 4, 0, &[]).is_none()
+    );
+}
+
+#[test]
+fn auto_fills_the_screen_when_images_mix_well() {
+    let first = (1000, 1500);
+    let candidates = mixed_candidates();
+    let (plan, choice) =
+        collage::plan_auto(first, candidates.clone(), (1920, 1080), 4, 0, &[]).unwrap();
+    assert_eq!(choice, collage::Choice::Adaptive);
+    assert_valid_grid(&plan, &sizes_of(first, &plan, &candidates), (1920, 1080), 0);
+}
+
+#[test]
+fn auto_crops_a_nearly_fitting_image_to_fill_the_screen() {
+    let (plan, choice) =
+        collage::plan_auto((1920, 1200), Vec::new(), (1920, 1080), 4, 0, &[]).unwrap();
+    assert_eq!(choice, collage::Choice::Grid);
+    assert_valid_grid(&plan, &[(1920, 1200)], (1920, 1080), 0);
+}
+
+#[test]
+fn auto_shows_a_lone_image_over_a_blurred_copy_instead_of_bars() {
+    let (plan, choice) =
+        collage::plan_auto((1000, 1500), Vec::new(), (1920, 1080), 4, 0, &[]).unwrap();
+    assert_eq!(choice, collage::Choice::Blurred);
+    assert!(plan.companions.is_empty());
+    let tile = plan.tiles[0];
+    // The whole image, centered, at full height.
+    assert_eq!(
+        (tile.x, tile.y, tile.width, tile.height),
+        (600, 0, 720, 1080)
+    );
+}
+
+#[test]
+fn auto_combines_a_portrait_image_with_panoramas() {
+    // Wide panoramas stacked beside a portrait image can still fill the
+    // screen; whichever layout wins, it combines instead of blurring.
+    let first = (1000, 1500);
+    let candidates: Vec<(PathBuf, (u32, u32))> = (0..6)
+        .map(|i| (p(&format!("wide{i}.jpg")), (3800, 1000)))
+        .collect();
+    let (plan, choice) =
+        collage::plan_auto(first, candidates.clone(), (1920, 1080), 4, 0, &[]).unwrap();
+    assert_ne!(choice, collage::Choice::Blurred);
+    assert!(!plan.companions.is_empty());
+}
+
+#[test]
+fn auto_always_gives_a_valid_plan() {
+    let mut seed = 0x0123_4567_89ab_cdef_u64;
+    let mut next = |low: u32, high: u32| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        low + ((seed >> 33) as u32) % (high - low + 1)
+    };
+    let targets = [(1920, 1080), (2560, 1440), (3440, 1440), (1080, 1920)];
+    for round in 0..80 {
+        let target = targets[round % targets.len()];
+        let first = (next(400, 4000), next(400, 4000));
+        let candidates: Vec<(PathBuf, (u32, u32))> = (0..next(0, 30))
+            .map(|i| {
+                (
+                    p(&format!("{round}-{i}.jpg")),
+                    (next(400, 4000), next(400, 4000)),
+                )
+            })
+            .collect();
+        let Some((plan, choice)) = collage::plan_auto(first, candidates.clone(), target, 4, 0, &[])
+        else {
+            continue;
+        };
+        let sizes = sizes_of(first, &plan, &candidates);
+        match choice {
+            collage::Choice::Adaptive | collage::Choice::Grid => {
+                assert_valid_grid(&plan, &sizes, target, 0)
+            }
+            collage::Choice::Blurred => assert_eq!(plan.tiles.len(), 1),
+            collage::Choice::Justified | collage::Choice::Row => {
+                assert!(plan.tiles.iter().all(
+                    |tile| tile.x + tile.width <= target.0 && tile.y + tile.height <= target.1
+                ));
+            }
+        }
+    }
 }
