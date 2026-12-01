@@ -7,6 +7,8 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-01
+
 ### Added
 
 - The same image file copied under another name or folder is shown once;
