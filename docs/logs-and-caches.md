@@ -27,7 +27,7 @@ Logs contain local paths and file names; check them before sharing.
 | `combined wallpaper prepared` | `monitor_ms`, `sizes_ms`, `plan_ms`, `render_ms` |
 | `preview created` / `preview read from cache` | `ms` |
 | `preview created with the combined wallpaper` | `ms` |
-| `collection scanned` | `images`, `scan_ms`, `filter_ms` |
+| `collection scanned` | `images`, `duplicates`, `scan_ms`, `filter_ms`, `duplicate_ms` |
 | `settings reloaded` | `scan_ms`, `apply_ms` |
 | `memory returned to Windows` | `before_mb`, `ram_mb`, `commit_mb` |
 | `cache trimmed` / `cache cleared` | `files`, `freed_mb` |

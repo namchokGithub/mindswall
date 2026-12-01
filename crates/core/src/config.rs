@@ -502,6 +502,7 @@ impl Config {
         let mut filter_time = std::time::Duration::ZERO;
         let mut seen = std::collections::HashSet::new();
         let mut images = Vec::new();
+        let mut files = std::collections::HashMap::new();
         let excluded: std::collections::HashSet<_> = self
             .excluded
             .iter()
@@ -514,7 +515,7 @@ impl Config {
             for error in &report.skipped {
                 tracing::warn!(%error, "skipping unreadable location");
             }
-            for image in report.images {
+            for (image, info) in report.images.into_iter().zip(report.files) {
                 let identity = crate::utilities::path_key(
                     &image
                         .strip_prefix(&folder.path)
@@ -534,18 +535,27 @@ impl Config {
                     }
                 }
                 if seen.insert(identity) {
+                    if let Some(info) = info {
+                        files.insert(image.clone(), info);
+                    }
                     images.push(image);
                 }
             }
         }
         images.sort();
+        // The same file copied under another name or folder is shown once.
+        let checking = std::time::Instant::now();
+        let duplicates = crate::duplicates::remove_copies(&mut images, &files);
+        let duplicate_ms = crate::utilities::elapsed_ms(checking);
         let total_ms = crate::utilities::elapsed_ms(started);
         let filter_ms = u64::try_from(filter_time.as_millis()).unwrap_or(u64::MAX);
         tracing::info!(
             folders = folders.iter().filter(|f| f.enabled).count(),
             images = images.len(),
-            scan_ms = total_ms.saturating_sub(filter_ms),
+            duplicates,
+            scan_ms = total_ms.saturating_sub(filter_ms + duplicate_ms),
             filter_ms,
+            duplicate_ms,
             total_ms,
             ram_mb = crate::utilities::ram_mb(),
             peak_mb = crate::utilities::peak_ram_mb(),

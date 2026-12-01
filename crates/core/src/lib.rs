@@ -2,6 +2,7 @@ pub mod cache;
 pub mod collage;
 pub mod config;
 pub mod cycle;
+pub mod duplicates;
 pub mod editor;
 pub mod explorer;
 pub mod history;

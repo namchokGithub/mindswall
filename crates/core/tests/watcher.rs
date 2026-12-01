@@ -11,7 +11,14 @@ use std::{
 };
 
 fn image(path: &Path) {
-    image::RgbImage::new(4, 3).save(path).unwrap();
+    // Each file gets its own pixels; identical files count as one image.
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let [a, b, c, _] = NEXT
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        .to_le_bytes();
+    image::RgbImage::from_pixel(4, 3, image::Rgb([a, b, c]))
+        .save(path)
+        .unwrap();
 }
 
 fn config(root: &Path, recursive: bool) -> Config {

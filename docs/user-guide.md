@@ -41,8 +41,14 @@ confirmation first.
 
 A scan resolves each folder once instead of opening every image, so adding a
 large folder stays quick; the same image reached through another spelling of a
-folder, a nested folder, or a link to a folder is listed once. Folders that
-cannot be read are logged and skipped.
+folder, a nested folder, or a link to a folder is listed once, and so is a
+file copied under another name or into another folder: files of the same
+size compare their first 64 KB, and only those that match are compared in
+full, so most files are never opened. Only identical files count; a resized
+or re-saved copy is a different image. The first by path is kept. Copies
+added while the slideshow runs are noticed at the next full scan (start,
+saving settings, or **Rescan collection**). Folders that cannot be read are
+logged and skipped.
 
 Disabling or removing the last enabled folder stops the slideshow and applies
 the Windows image at `%SystemRoot%\Web\Wallpaper\Windows\img0.jpg`. Enabling a

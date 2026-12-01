@@ -168,3 +168,30 @@ fn theme_defaults_to_system_and_round_trips() {
         .is_err()
     );
 }
+
+#[test]
+fn copies_of_the_same_file_are_listed_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (phone, backup) = (dir.path().join("phone"), dir.path().join("backup"));
+    std::fs::create_dir_all(&phone).unwrap();
+    std::fs::create_dir_all(&backup).unwrap();
+    let photo = image::RgbImage::from_fn(64, 48, |x, y| image::Rgb([x as u8, y as u8, 7]));
+    photo.save(phone.join("IMG_0001.png")).unwrap();
+    // The same file copied under another name, and a different image.
+    std::fs::copy(phone.join("IMG_0001.png"), backup.join("holiday.png")).unwrap();
+    image::RgbImage::from_pixel(64, 48, image::Rgb([1, 2, 3]))
+        .save(backup.join("other.png"))
+        .unwrap();
+    let folder = |path: &std::path::Path| Folder {
+        path: path.to_path_buf(),
+        enabled: true,
+        recursive: true,
+    };
+    let config = Config {
+        folders: vec![folder(&backup), folder(&phone)],
+        ..Config::default()
+    };
+    let images = config.images().unwrap();
+    assert_eq!(images.len(), 2);
+    assert!(images.contains(&backup.join("other.png")));
+}
