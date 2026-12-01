@@ -25,23 +25,28 @@ limit who can create `v*` tags.
 
 ## Version bump
 
-The version appears in these files and must match the tag:
+From the repository root, update the development version everywhere with:
+
+```powershell
+node scripts/set-version.cjs 1.2.3
+```
+
+Use the intended `major.minor.patch` version. The script validates the version
+and the expected entries before writing files. It updates the README's
+development version, UI footer, and the following files, which must match the
+release tag:
 
 - `crates/core/Cargo.toml`
 - `crates/cli/Cargo.toml`
 - `src-tauri/Cargo.toml`
 - `src-tauri/tauri.conf.json`
-- `ui/package.json` (and `ui/package-lock.json`, updated by
-  `npm --prefix ui version <version> --no-git-tag-version`)
+- `ui/package.json` and `ui/package-lock.json`
 - `installer/Cargo.toml`
 - `installer/tauri.conf.json`
-- `installer/ui/package.json` (and `installer/ui/package-lock.json`, updated
-  by `npm --prefix installer/ui version <version> --no-git-tag-version`)
+- `installer/ui/package.json` and `installer/ui/package-lock.json`
+- `Cargo.lock`
 
-The UI footer in `ui/src/main.tsx` also shows the version; update it too.
-
-1. On `main`, update the versions above and run `cargo check` so
-   `Cargo.lock` follows.
+1. On `main`, run the version script above and then `cargo check --locked`.
 2. In `CHANGELOG.md`, rename `## [Unreleased]` to
    `## [<version>] - <YYYY-MM-DD>` and add a new empty `## [Unreleased]`
    section above it.

@@ -998,7 +998,7 @@ function App() {
           </div>
           <footer>
             MINDSWALL <span>•</span> A LITTLE SPACE OF YOUR OWN{" "}
-            <span className="footer-version">VERSION 1.0.1</span>
+            <span className="footer-version">VERSION 1.1.0</span>
           </footer>
         </main>
       </div>

@@ -18,7 +18,7 @@ and needs no administrator rights.
 
 ## Status
 
-Version 1.0.1 is in development; version 1.0.0 is available on GitHub Releases.
+Version 1.1.0 is in development; version 1.0.0 is available on GitHub Releases.
 
 ## Install
 
@@ -47,6 +47,10 @@ npm.cmd --prefix ui run tauri build
 
 See [docs/development.md](docs/development.md) for the project layout, checks,
 and CI.
+
+To update the development version, run `node scripts/set-version.cjs 1.2.3`
+from the repository root. See [releasing](docs/releasing.md) for the remaining
+release steps.
 
 ## Documentation
 

@@ -64,6 +64,9 @@ jobs:
       - name: Run tests
         run: cargo test --workspace
 
+      - name: Test version updates
+        run: node --test scripts/version.test.cjs
+
   installer:
     name: Build installers
     needs: check
