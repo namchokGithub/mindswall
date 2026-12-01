@@ -36,7 +36,7 @@ npm.cmd --prefix ui run build
 `src-tauri` and `installer` embed their screens, so build `ui` and
 `installer/ui` (`npm --prefix <folder> run build`) before running Clippy or
 the tests on the whole workspace. Windows-specific behavior must be checked on
-Windows with [testing/windows-11-checklist.md](testing/windows-11-checklist.md).
+Windows.
 
 ## Continuous integration
 

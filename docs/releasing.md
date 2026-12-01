@@ -133,4 +133,4 @@ The CI workflow also uploads `mindswall-setup.exe` as an artifact on every
 push, for testing MindsWall Setup without a release.
 
 Before publishing the draft, install with MindsWall Setup and run the portable ZIP on
-Windows 11 as a standard user and follow `docs/testing/windows-11-checklist.md`.
+Windows 11 as a standard user, and try the changes listed in `CHANGELOG.md`.

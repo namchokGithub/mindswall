@@ -18,9 +18,7 @@ and needs no administrator rights.
 
 ## Status
 
-Version 1.0.1 is in development; version 1.0.0 is available on GitHub Releases. Most
-Windows behavior still needs end-to-end verification on Windows (see the
-[Windows 11 checklist](docs/testing/windows-11-checklist.md)).
+Version 1.0.1 is in development; version 1.0.0 is available on GitHub Releases.
 
 ## Install
 

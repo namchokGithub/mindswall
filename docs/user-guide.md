@@ -4,9 +4,6 @@ How the desktop app works, page by page. For installing, see
 [installing.md](installing.md); for where logs and caches are kept, see
 [logs-and-caches.md](logs-and-caches.md).
 
-Desktop behavior still needs end-to-end verification on Windows; see
-[testing/windows-11-checklist.md](testing/windows-11-checklist.md).
-
 ## Window and tray
 
 <img alt="MindsWall Window Tray" src="images/window-tray.png">
