@@ -101,8 +101,20 @@ display.
 
 <!-- Screenshot: images/combined.png (see docs/images/README.md) -->
 
-**Combine images to fill the screen** (**Settings**, off by default) has four
-layouts under **Combine layout** (`collage.layout`):
+**Combine images to fill the screen** (**Settings**, off by default) has five
+choices under **Combine layout** (`collage.layout`):
+
+- **Auto** (`auto`): picks the layout that suits each image, looking only at
+  image sizes before planning: an image within 1% of the monitor's shape is
+  shown as it is; one within the 15% crop limit is planned as a Grid (v3);
+  otherwise Adaptive Mosaic (v4) is weighed against a layout that keeps every
+  image whole — Side by side (v1) for portrait images on a landscape monitor,
+  or Justified (v2). Only those one or two layouts are planned, and only the
+  winner is drawn. Plans are scored on empty space (40%), crop (30%),
+  balance (15%), and enlargement (15%). When nothing combines, the image is
+  shown whole over a blurred, darkened copy of itself instead of with empty
+  bars. The log names the layout used (`layout` in `combined wallpaper
+  prepared`).
 
 - **Justified (v2)** (`mosaic`, the default; called Mosaic before 1.0.1):
   when an image fitted alone would

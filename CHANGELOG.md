@@ -9,6 +9,10 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ### Added
 
+- **Combine layout** > **Auto** picks Side by side, Justified, Grid, or Adaptive
+  Mosaic for each image from its size, planning only the one or two that suit
+  it, and shows an image that combines with nothing over a blurred copy of
+  itself instead of empty bars.
 - **Combine layout** > **Adaptive Mosaic (v4)** fills the screen with two to
   six images chosen for how well their shapes fit together, in balanced cells
   made by recursive splits, cropping each by at most 15% and avoiding the last

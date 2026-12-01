@@ -708,3 +708,112 @@ fn an_adaptive_mosaic_is_planned_quickly() {
     // Generous for slow test machines; a release build takes far less.
     assert!(started.elapsed() < std::time::Duration::from_secs(3));
 }
+
+fn mixed_candidates() -> Vec<(PathBuf, (u32, u32))> {
+    [
+        (1920, 1080),
+        (1080, 1350),
+        (1600, 1200),
+        (1200, 1800),
+        (2000, 1000),
+        (1200, 1200),
+        (900, 1600),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, &size)| (p(&format!("{i}.jpg")), size))
+    .collect()
+}
+
+#[test]
+fn auto_leaves_a_fitting_image_alone() {
+    assert!(
+        collage::plan_auto((3840, 2160), mixed_candidates(), (1920, 1080), 4, 0, &[]).is_none()
+    );
+}
+
+#[test]
+fn auto_fills_the_screen_when_images_mix_well() {
+    let first = (1000, 1500);
+    let candidates = mixed_candidates();
+    let (plan, choice) =
+        collage::plan_auto(first, candidates.clone(), (1920, 1080), 4, 0, &[]).unwrap();
+    assert_eq!(choice, collage::Choice::Adaptive);
+    assert_valid_grid(&plan, &sizes_of(first, &plan, &candidates), (1920, 1080), 0);
+}
+
+#[test]
+fn auto_crops_a_nearly_fitting_image_to_fill_the_screen() {
+    let (plan, choice) =
+        collage::plan_auto((1920, 1200), Vec::new(), (1920, 1080), 4, 0, &[]).unwrap();
+    assert_eq!(choice, collage::Choice::Grid);
+    assert_valid_grid(&plan, &[(1920, 1200)], (1920, 1080), 0);
+}
+
+#[test]
+fn auto_shows_a_lone_image_over_a_blurred_copy_instead_of_bars() {
+    let (plan, choice) =
+        collage::plan_auto((1000, 1500), Vec::new(), (1920, 1080), 4, 0, &[]).unwrap();
+    assert_eq!(choice, collage::Choice::Blurred);
+    assert!(plan.companions.is_empty());
+    let tile = plan.tiles[0];
+    // The whole image, centered, at full height.
+    assert_eq!(
+        (tile.x, tile.y, tile.width, tile.height),
+        (600, 0, 720, 1080)
+    );
+}
+
+#[test]
+fn auto_combines_a_portrait_image_with_panoramas() {
+    // Wide panoramas stacked beside a portrait image can still fill the
+    // screen; whichever layout wins, it combines instead of blurring.
+    let first = (1000, 1500);
+    let candidates: Vec<(PathBuf, (u32, u32))> = (0..6)
+        .map(|i| (p(&format!("wide{i}.jpg")), (3800, 1000)))
+        .collect();
+    let (plan, choice) =
+        collage::plan_auto(first, candidates.clone(), (1920, 1080), 4, 0, &[]).unwrap();
+    assert_ne!(choice, collage::Choice::Blurred);
+    assert!(!plan.companions.is_empty());
+}
+
+#[test]
+fn auto_always_gives_a_valid_plan() {
+    let mut seed = 0x0123_4567_89ab_cdef_u64;
+    let mut next = |low: u32, high: u32| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        low + ((seed >> 33) as u32) % (high - low + 1)
+    };
+    let targets = [(1920, 1080), (2560, 1440), (3440, 1440), (1080, 1920)];
+    for round in 0..80 {
+        let target = targets[round % targets.len()];
+        let first = (next(400, 4000), next(400, 4000));
+        let candidates: Vec<(PathBuf, (u32, u32))> = (0..next(0, 30))
+            .map(|i| {
+                (
+                    p(&format!("{round}-{i}.jpg")),
+                    (next(400, 4000), next(400, 4000)),
+                )
+            })
+            .collect();
+        let Some((plan, choice)) = collage::plan_auto(first, candidates.clone(), target, 4, 0, &[])
+        else {
+            continue;
+        };
+        let sizes = sizes_of(first, &plan, &candidates);
+        match choice {
+            collage::Choice::Adaptive | collage::Choice::Grid => {
+                assert_valid_grid(&plan, &sizes, target, 0)
+            }
+            collage::Choice::Blurred => assert_eq!(plan.tiles.len(), 1),
+            collage::Choice::Justified | collage::Choice::Row => {
+                assert!(plan.tiles.iter().all(
+                    |tile| tile.x + tile.width <= target.0 && tile.y + tile.height <= target.1
+                ));
+            }
+        }
+    }
+}

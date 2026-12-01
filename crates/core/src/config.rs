@@ -88,6 +88,9 @@ pub enum CollageLayout {
     /// Two to six images chosen for how well their shapes fit together,
     /// filling the whole monitor (Adaptive Mosaic).
     Adaptive,
+    /// Whichever of the layouts above suits each image best; an image that
+    /// combines with nothing is shown over a blurred copy of itself.
+    Auto,
 }
 
 /// Combine images that leave much of a monitor empty with other images.

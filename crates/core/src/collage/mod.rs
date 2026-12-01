@@ -4,8 +4,10 @@
 //! a grid that fills the whole monitor.
 
 mod adaptive;
+mod auto;
 
 pub use adaptive::{crop_loss, plan_adaptive};
+pub use auto::{Choice, plan_auto};
 
 use crate::config::{CollageLayout, CollageSettings};
 use image::{DynamicImage, ImageEncoder, RgbImage, imageops::FilterType};
@@ -821,13 +823,36 @@ impl Collages {
             .collect();
         let sizes_ms = elapsed_ms(started) - monitor_ms;
         let settings = self.settings.get();
-        let planned = match settings.layout {
-            CollageLayout::Row => plan_row(first_size, candidates, size, settings.gap),
-            CollageLayout::Justified => plan(first_size, candidates, size, settings.gap),
-            CollageLayout::Grid => plan_grid(first_size, candidates, size, settings.grid_gap),
-            CollageLayout::Adaptive => {
-                let recent: Vec<String> = self.recent.borrow().iter().cloned().collect();
-                plan_adaptive(first_size, candidates, size, settings.grid_gap, &recent)
+        let recent: Vec<String> = self.recent.borrow().iter().cloned().collect();
+        let (planned, layout) = match settings.layout {
+            CollageLayout::Row => (
+                plan_row(first_size, candidates, size, settings.gap),
+                "side by side",
+            ),
+            CollageLayout::Justified => (
+                plan(first_size, candidates, size, settings.gap),
+                "justified",
+            ),
+            CollageLayout::Grid => (
+                plan_grid(first_size, candidates, size, settings.grid_gap),
+                "grid",
+            ),
+            CollageLayout::Adaptive => (
+                plan_adaptive(first_size, candidates, size, settings.grid_gap, &recent),
+                "adaptive",
+            ),
+            CollageLayout::Auto => {
+                match plan_auto(
+                    first_size,
+                    candidates,
+                    size,
+                    settings.gap,
+                    settings.grid_gap,
+                    &recent,
+                ) {
+                    Some((plan, choice)) => (Some(plan), choice.name()),
+                    None => (None, "auto"),
+                }
             }
         };
         let plan_ms = elapsed_ms(started) - monitor_ms - sizes_ms;
@@ -851,6 +876,7 @@ impl Collages {
             Ok(file) => {
                 tracing::info!(
                     target,
+                    layout,
                     companions = combined.len(),
                     monitor_ms,
                     sizes_ms,
