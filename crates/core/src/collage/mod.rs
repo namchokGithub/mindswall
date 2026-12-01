@@ -3,6 +3,10 @@
 //! blurred copy of it, or in
 //! a grid that fills the whole monitor.
 
+mod adaptive;
+
+pub use adaptive::{crop_loss, plan_adaptive};
+
 use crate::config::{CollageLayout, CollageSettings};
 use image::{DynamicImage, ImageEncoder, RgbImage, imageops::FilterType};
 use std::{
@@ -55,6 +59,9 @@ pub struct Plan {
     pub tiles: Vec<Tile>,
     /// The share of the monitor covered by images, from 0 to 1.
     pub coverage: f64,
+    /// The shape of an Adaptive Mosaic layout, without its images, so the
+    /// same arrangement is not chosen again soon. `None` for other layouts.
+    pub layout: Option<String>,
 }
 
 fn ratio((width, height): (u32, u32)) -> f64 {
@@ -205,6 +212,7 @@ pub fn plan(
         companions: chosen.into_iter().map(|i| pool[i].0.clone()).collect(),
         tiles,
         coverage,
+        layout: None,
     })
 }
 
@@ -429,12 +437,37 @@ pub fn plan_grid(
     grid_cells(&nodes, &ratios, node, (0.0, 0.0, width, height), &mut cells);
     // The first image's tile comes first, then the companions in their order.
     cells.sort_by_key(|cell| cell.0);
-    let half = f64::from(gap) / 2.0;
-    let tiles: Vec<Tile> = cells
+    let tiles = cells_to_tiles(
+        cells.iter().map(|&(_, x, y, w, h)| (x, y, w, h)),
+        (width, height),
+        gap,
+    );
+    let companions = cells
         .iter()
-        .map(|&(_, x, y, w, h)| {
-            // Rounding shared edges the same way leaves no seams; a gap is
-            // taken only from edges inside the monitor.
+        .filter(|cell| cell.0 > 0)
+        .map(|cell| candidates[cell.0 - 1].0.clone())
+        .collect();
+    tracing::debug!(crop, images = cells.len(), "grid layout chosen");
+    Some(Plan {
+        companions,
+        tiles,
+        coverage: 1.0,
+        layout: None,
+    })
+}
+
+/// Pixel tiles for cells `(x, y, width, height)` that split a `width` ×
+/// `height` monitor. Rounding shared edges the same way leaves no seams; a
+/// gap is taken only from edges inside the monitor.
+fn cells_to_tiles(
+    cells: impl IntoIterator<Item = (f64, f64, f64, f64)>,
+    (width, height): (f64, f64),
+    gap: u32,
+) -> Vec<Tile> {
+    let half = f64::from(gap) / 2.0;
+    cells
+        .into_iter()
+        .map(|(x, y, w, h)| {
             let inset =
                 |edge: f64, outer: bool, toward: f64| if outer { edge } else { edge + toward };
             let left = inset(x, x < 0.5, half).round();
@@ -448,18 +481,7 @@ pub fn plan_grid(
                 height: (bottom - top).max(1.0) as u32,
             }
         })
-        .collect();
-    let companions = cells
-        .iter()
-        .filter(|cell| cell.0 > 0)
-        .map(|cell| candidates[cell.0 - 1].0.clone())
-        .collect();
-    tracing::debug!(crop, images = cells.len(), "grid layout chosen");
-    Some(Plan {
-        companions,
-        tiles,
-        coverage: 1.0,
-    })
+        .collect()
 }
 
 /// The full-height width of an image on a monitor `target_height` tall, rounded up.
@@ -524,6 +546,7 @@ pub fn plan_row(
         companions,
         tiles,
         coverage: covered as f64 / f64::from(target_width),
+        layout: None,
     })
 }
 
@@ -706,6 +729,9 @@ pub struct Collages {
     span: Cell<bool>,
     cache: Option<PathBuf>,
     shown: RefCell<VecDeque<Shown>>,
+    /// The arrangements of the latest Adaptive Mosaic layouts, newest last,
+    /// so the next one differs.
+    recent: RefCell<VecDeque<String>>,
 }
 
 impl Collages {
@@ -715,6 +741,7 @@ impl Collages {
             span: Cell::new(config.fit_mode == crate::utilities::FitMode::Span),
             cache: crate::paths::cache_dir().map(|dir| dir.join("collages")),
             shown: RefCell::new(VecDeque::new()),
+            recent: RefCell::new(VecDeque::new()),
         }
     }
 
@@ -798,6 +825,10 @@ impl Collages {
             CollageLayout::Row => plan_row(first_size, candidates, size, settings.gap),
             CollageLayout::Justified => plan(first_size, candidates, size, settings.gap),
             CollageLayout::Grid => plan_grid(first_size, candidates, size, settings.grid_gap),
+            CollageLayout::Adaptive => {
+                let recent: Vec<String> = self.recent.borrow().iter().cloned().collect();
+                plan_adaptive(first_size, candidates, size, settings.grid_gap, &recent)
+            }
         };
         let plan_ms = elapsed_ms(started) - monitor_ms - sizes_ms;
         let Some(plan) = planned else {
@@ -837,6 +868,13 @@ impl Collages {
                 return None;
             }
         };
+        if let Some(layout) = plan.layout {
+            let mut recent = self.recent.borrow_mut();
+            recent.push_back(layout);
+            while recent.len() > adaptive::RECENT_LAYOUTS {
+                recent.pop_front();
+            }
+        }
         self.remember(Shown {
             target: target.to_owned(),
             first: first.to_owned(),

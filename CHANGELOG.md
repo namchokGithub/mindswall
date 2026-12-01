@@ -9,6 +9,10 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ### Added
 
+- **Combine layout** > **Adaptive Mosaic (v4)** fills the screen with two to
+  six images chosen for how well their shapes fit together, in balanced cells
+  made by recursive splits, cropping each by at most 15% and avoiding the last
+  five arrangements.
 - **Combine layout** > **Grid (v3)** fills the whole screen with up to five
   images and no empty space, like the Windows lock screen, cropping each by at
   most 15%. Justified stays the default.

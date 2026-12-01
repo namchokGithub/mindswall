@@ -101,7 +101,7 @@ display.
 
 <!-- Screenshot: images/combined.png (see docs/images/README.md) -->
 
-**Combine images to fill the screen** (**Settings**, off by default) has three
+**Combine images to fill the screen** (**Settings**, off by default) has four
 layouts under **Combine layout** (`collage.layout`):
 
 - **Justified (v2)** (`mosaic`, the default; called Mosaic before 1.0.1):
@@ -123,6 +123,20 @@ layouts under **Combine layout** (`collage.layout`):
   monitor is shown as it is, and one that fits within the crop limit may fill
   it alone. When no split is close enough, the Justified layout is used for that
   image. Its gap (`collage.grid_gap`) is 0 by default.
+- **Adaptive Mosaic (v4)** (`adaptive`): two to six images fill the whole
+  monitor with no empty space, chosen for how well their shapes fit together
+  rather than their order. Of the next 30 images in the cycle, the 7 that best
+  complete the current image to the monitor's shape are considered. Layouts
+  split the monitor recursively side by side or one above the other (a BSP
+  tree), with split ratios from the images' shapes; the splits may then move
+  toward evenly sized cells as long as no image loses more than 15%. Each
+  layout gets a penalty: crop 50%, balance 20%, resolution (enlargement) 15%,
+  cell shape 10%, and 5% when its arrangement is one of the last five used;
+  the lowest wins. Portrait images keep more of their top. When nothing fits,
+  Grid (v3) is tried, then Justified (v2). It shares Grid's gap
+  (`collage.grid_gap`, 0 by default). Images chosen from further ahead count
+  as shown, so the cycle still has no repeats, but the shuffle order (and
+  **Mix folders evenly**) is followed less closely.
 - **Side by side (v1)** (`row`): a portrait image on a landscape monitor is
   shown with the next portrait images of the cycle, side by side at full
   height.

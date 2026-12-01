@@ -571,3 +571,140 @@ fn the_justified_layout_keeps_its_saved_name() {
     let read: CollageSettings = serde_json::from_str(r#"{"layout":"justified"}"#).unwrap();
     assert_eq!(read.layout, CollageLayout::Justified);
 }
+
+#[test]
+fn an_adaptive_mosaic_fills_the_monitor_with_two_to_six_images() {
+    let first = (1000, 1500);
+    let candidates: Vec<(PathBuf, (u32, u32))> = [
+        (1920, 1080),
+        (1080, 1350),
+        (1600, 1200),
+        (1200, 1800),
+        (2000, 1000),
+        (1200, 1200),
+        (900, 1600),
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, &size)| (p(&format!("{i}.jpg")), size))
+    .collect();
+    let plan = collage::plan_adaptive(first, candidates.clone(), (1920, 1080), 0, &[]).unwrap();
+    assert!(plan.layout.is_some());
+    assert!((2..=6).contains(&plan.tiles.len()));
+    assert_valid_grid(&plan, &sizes_of(first, &plan, &candidates), (1920, 1080), 0);
+}
+
+#[test]
+fn an_adaptive_mosaic_picks_images_by_shape_not_order() {
+    // Eight very tall strips come first; only the ninth image completes a
+    // portrait image to the monitor's shape.
+    let first = (1000, 1500);
+    let mut candidates: Vec<(PathBuf, (u32, u32))> = (0..8)
+        .map(|i| (p(&format!("strip{i}.jpg")), (1000, 3800)))
+        .collect();
+    candidates.push((p("match.jpg"), (1650, 1500)));
+    let plan = collage::plan_adaptive(first, candidates.clone(), (1920, 1080), 0, &[]).unwrap();
+    assert!(
+        plan.companions.contains(&p("match.jpg")),
+        "{:?}",
+        plan.companions
+    );
+}
+
+#[test]
+fn an_adaptive_mosaic_avoids_recent_arrangements() {
+    let first = (1080, 1350);
+    let candidates: Vec<(PathBuf, (u32, u32))> = (0..10)
+        .map(|i| (p(&format!("{i}.jpg")), (1000 + 120 * i, 1300 - 40 * i)))
+        .collect();
+    let plan = collage::plan_adaptive(first, candidates.clone(), (1920, 1080), 0, &[]).unwrap();
+    let layout = plan.layout.clone().unwrap();
+    let again = collage::plan_adaptive(
+        first,
+        candidates,
+        (1920, 1080),
+        0,
+        std::slice::from_ref(&layout),
+    )
+    .unwrap();
+    assert_ne!(again.layout.unwrap(), layout);
+}
+
+#[test]
+fn an_adaptive_mosaic_leaves_fitting_images_alone_and_falls_back() {
+    assert!(
+        collage::plan_adaptive(
+            (3840, 2160),
+            vec![(p("a.jpg"), (1000, 1500))],
+            (1920, 1080),
+            0,
+            &[]
+        )
+        .is_none()
+    );
+    // Nothing to combine: the Grid layout shows a 16:10 image alone, cropped.
+    let plan = collage::plan_adaptive((1920, 1200), Vec::new(), (1920, 1080), 0, &[]).unwrap();
+    assert!(plan.layout.is_none() && plan.companions.is_empty());
+}
+
+#[test]
+fn random_sizes_always_give_valid_adaptive_mosaics() {
+    let mut seed = 0x51ed_2701_93c4_1a7b_u64;
+    let mut next = |low: u32, high: u32| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        low + ((seed >> 33) as u32) % (high - low + 1)
+    };
+    let targets = [
+        (1920, 1080),
+        (2560, 1440),
+        (3440, 1440),
+        (1080, 1920),
+        (1280, 1024),
+    ];
+    let mut adaptive = 0;
+    for round in 0..120 {
+        let target = targets[round % targets.len()];
+        let first = (next(400, 4000), next(400, 4000));
+        let candidates: Vec<(PathBuf, (u32, u32))> = (0..next(0, 30))
+            .map(|i| {
+                (
+                    p(&format!("{round}-{i}.jpg")),
+                    (next(400, 4000), next(400, 4000)),
+                )
+            })
+            .collect();
+        let gap = if round % 4 == 0 {
+            next(1, collage::MAX_GAP)
+        } else {
+            0
+        };
+        let recent = Vec::new();
+        if let Some(plan) = collage::plan_adaptive(first, candidates.clone(), target, gap, &recent)
+        {
+            let sizes = sizes_of(first, &plan, &candidates);
+            if plan.layout.is_some() {
+                adaptive += 1;
+                assert!((2..=6).contains(&plan.tiles.len()));
+                assert_valid_grid(&plan, &sizes, target, gap);
+            } else if plan.coverage >= 1.0 {
+                assert_valid_grid(&plan, &sizes, target, gap);
+            } else {
+                assert_valid(&plan, &sizes, target);
+            }
+        }
+    }
+    assert!(adaptive > 50, "only {adaptive} adaptive layouts were made");
+}
+
+#[test]
+fn an_adaptive_mosaic_is_planned_quickly() {
+    let candidates: Vec<(PathBuf, (u32, u32))> = (0..30)
+        .map(|i| (p(&format!("{i}.jpg")), (800 + 97 * i, 2400 - 53 * i)))
+        .collect();
+    let started = std::time::Instant::now();
+    collage::plan_adaptive((1200, 1800), candidates, (3840, 2160), 0, &[]);
+    // Generous for slow test machines; a release build takes far less.
+    assert!(started.elapsed() < std::time::Duration::from_secs(3));
+}

@@ -47,7 +47,7 @@ type Folder = { path: string; enabled: boolean; recursive: boolean };
 type ProfileStatus = { active: string | null; changed: boolean };
 type Config = {
   theme: ThemeSetting;
-  collage: { enabled: boolean; gap: number; grid_gap: number; layout: "row" | "mosaic" | "grid" };
+  collage: { enabled: boolean; gap: number; grid_gap: number; layout: "row" | "mosaic" | "grid" | "adaptive" };
 } & {
   version: number;
   folders: Folder[];
@@ -1243,7 +1243,9 @@ function UtilitySettings({
                 ? "Portrait images side by side at full height, on landscape monitors only."
                 : config.collage.layout === "grid"
                   ? "Up to five images that fill the whole screen with no empty space, like the Windows lock screen. Each image may lose up to 15% at its edges."
-                  : "Portrait, square, and other images in up to three rows that fill the screen."}
+                  : config.collage.layout === "adaptive"
+                    ? "Two to six images chosen because their shapes fit together, filling the whole screen in balanced cells. Each image may lose up to 15% at its edges."
+                    : "Portrait, square, and other images in up to three rows that fill the screen."}
             </small>
           </div>
           <Select
@@ -1256,6 +1258,7 @@ function UtilitySettings({
             options={[
               { value: "mosaic", label: "Justified (v2)" },
               { value: "grid", label: "Grid (v3)" },
+              { value: "adaptive", label: "Adaptive Mosaic (v4)" },
               { value: "row", label: "Side by side (v1)" },
             ]}
           />
@@ -1264,20 +1267,20 @@ function UtilitySettings({
           <div>
             <strong>Space between images</strong>
             <small>
-              {config.collage.layout === "grid"
-                ? "For the Grid layout; it fills the screen without space by default."
+              {config.collage.layout === "grid" || config.collage.layout === "adaptive"
+                ? "For the Grid and Adaptive Mosaic layouts; they fill the screen without space by default."
                 : "Used when images are combined."}
             </small>
           </div>
           <Select
             label="Space between combined images"
-            value={config.collage.layout === "grid" ? config.collage.grid_gap : config.collage.gap}
+            value={config.collage.layout === "grid" || config.collage.layout === "adaptive" ? config.collage.grid_gap : config.collage.gap}
             disabled={busy || !config.collage.enabled}
             onChange={(gap) =>
               save({
                 ...config,
                 collage:
-                  config.collage.layout === "grid"
+                  config.collage.layout === "grid" || config.collage.layout === "adaptive"
                     ? { ...config.collage, grid_gap: gap }
                     : { ...config.collage, gap },
               })

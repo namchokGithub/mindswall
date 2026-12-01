@@ -85,6 +85,9 @@ pub enum CollageLayout {
     /// Images that fill the whole monitor without empty space, like the
     /// Windows lock screen: each is cropped slightly to fit its cell.
     Grid,
+    /// Two to six images chosen for how well their shapes fit together,
+    /// filling the whole monitor (Adaptive Mosaic).
+    Adaptive,
 }
 
 /// Combine images that leave much of a monitor empty with other images.
