@@ -138,14 +138,18 @@ else is copied), so it looks the same and stays after the cache is cleared;
 it can only be added while it is shown, since History does not keep the
 combined image. When 500 are saved, remove some before adding more.
 
-**Favorites** lists them, newest first, with all, single, or combined ones,
-and how much the saved combined images use. **Set wallpaper** applies one to
-every monitor, or, with more than one monitor, to the one chosen in **Apply
-to**. A single image in the main collection is shown through the slideshow,
-which continues from it; anything else is set directly and the slideshow
-replaces it at its next change. A favorite whose image was moved or deleted
-shows **Missing** and can only be removed. Applying a favorite counts as a
-manual change in **Statistics**.
+**Favorites** lists them, newest first, with filters for all, single, or
+combined wallpapers, and how much space the saved combined images use. Select an
+available favorite's thumbnail to open its preview and details (for a combined
+wallpaper, use the arrows or Left and Right keys to move through its images).
+**Set wallpaper** applies it immediately when one monitor is connected; with
+more than one monitor, it opens a menu on the card to choose **All monitors** or
+a specific monitor. A single image in the main collection applied to **All
+monitors** while every monitor shares the main slideshow is shown through the
+slideshow, which continues from it; anything else is set directly and replaced
+at the next change. A favorite whose image was moved or deleted shows
+**Missing** and can only be removed. Applying a favorite counts as a manual
+change in **Statistics**.
 
 ## Statistics
 
@@ -158,15 +162,17 @@ manual change in **Statistics**.
   and manual ones (Next, Previous, the tray, shortcuts, the Gallery, History,
   or Choose image). **Wallpaper activity** charts the changes per day, or per
   month for all time.
-- For all time: **Unique wallpapers**, the most and the longest displayed
-  wallpapers (images in a combined wallpaper count too), changes and display
-  time per monitor, the current and longest session, launches, and when
-  counting began.
-- **Library**: images, folders, and their size, the share of each format,
-  resolution (Full HD, QHD, 4K or more) and orientation, the largest image,
-  how many images were never displayed, and the folders whose images were
-  displayed most. Each image's header is read for this, so the first visit
-  can take a moment with a large collection.
+- For all time: **Unique wallpapers**, **Top wallpapers** (switch between
+  **Most displayed** and **Longest displayed**, with ranks, thumbnails that open
+  the image preview and details, and folder paths; images in a combined
+  wallpaper count too), changes and display time per monitor, the current and
+  longest session, launches, and when counting began.
+- **Library**: images, folders, and their size, separate cards for **Format**,
+  **Resolution** (Full HD, QHD, 4K or more), and **Orientation**, **Collection
+  coverage** (displayed vs. never displayed), **Largest image** with a thumbnail
+  that opens the preview, and **Most used folders** with relative usage bars.
+  Each image's header is read for this, so the first visit can take a moment
+  with a large collection.
 - **Combined wallpapers**: how many were made, how often each layout was
   used and how long it took on average, and the size of their cache.
 
@@ -243,10 +249,12 @@ choices under **Combine layout** (`collage.layout`):
   height.
 
 Images shown together count as shown; the others stay in the cycle. The
-combined image is made at the monitor's resolution and works with every fit
-mode. **Previous** shows the same combination again. Overview shows a "+N
-images" badge, and History notes how many images were combined. Original files
-are never changed. This setting is not part of profiles.
+combined image is made at the monitor's resolution, works with every fit mode,
+and applies immediately on startup, when monitor folders are added or removed,
+or when combine settings change. **Previous** shows the same combination again.
+Overview shows a "+N images" badge, and History notes how many images were
+combined. Original files are never changed. This setting is not part of
+profiles.
 
 ## Monitors
 
