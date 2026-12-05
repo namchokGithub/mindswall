@@ -171,6 +171,34 @@ mod tests {
     }
 
     #[test]
+    fn all_monitors_share_main_only_without_enabled_own_folders_or_colors() {
+        use mindswall_core::config::{Folder, MonitorColor, MonitorFolders};
+
+        let mut config = Config::default();
+        assert!(all_monitors_share_main(&config));
+
+        config.monitor_folders.push(MonitorFolders {
+            monitor: "M1".into(),
+            folders: vec![Folder {
+                path: PathBuf::from("a"),
+                enabled: false,
+                recursive: true,
+            }],
+        });
+        assert!(all_monitors_share_main(&config));
+
+        config.monitor_folders[0].folders[0].enabled = true;
+        assert!(!all_monitors_share_main(&config));
+
+        config.monitor_folders.clear();
+        config.monitor_colors.push(MonitorColor {
+            monitor: "M2".into(),
+            color: "#000000".into(),
+        });
+        assert!(!all_monitors_share_main(&config));
+    }
+
+    #[test]
     fn favorite_paths_include_originals_and_saved_combined_wallpaper() {
         let dir = PathBuf::from("data/favorites");
         let single = mindswall_core::favorites::Favorite {
@@ -1064,9 +1092,19 @@ async fn remove_favorite(id: String) -> Result<(), String> {
     blocking(move || mindswall_core::favorites::remove(&id)).await
 }
 
+/// Whether every connected monitor shares the main slideshow (none has its own
+/// enabled folders or solid color).
+fn all_monitors_share_main(config: &Config) -> bool {
+    config.monitor_colors.is_empty()
+        && !config
+            .monitor_folders
+            .iter()
+            .any(|entry| entry.folders.iter().any(|folder| folder.enabled))
+}
+
 /// Apply a favorite to `monitor`, or to every monitor with `None`. A single
-/// image in the main collection is shown through the slideshow, which then
-/// continues from it.
+/// image in the main collection is shown through the slideshow when every
+/// monitor shares it, so the slideshow continues from it.
 #[tauri::command]
 async fn apply_favorite(id: String, monitor: Option<String>) -> Result<(), String> {
     blocking(move || {
@@ -1079,6 +1117,7 @@ async fn apply_favorite(id: String, monitor: Option<String>) -> Result<(), Strin
         }
         if monitor.is_none()
             && favorite.combined.is_empty()
+            && get_config().is_ok_and(|config| all_monitors_share_main(&config))
             && ipc::send(Command::Status).is_ok()
             && ipc::send(Command::Set(favorite.path.clone())).is_ok_and(|response| response.ok)
         {

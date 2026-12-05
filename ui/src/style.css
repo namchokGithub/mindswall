@@ -153,6 +153,7 @@ body{background:var(--bg);user-select:none;-webkit-user-select:none}
 .favorite-button.active{color:var(--favorite)}.screen-card-favorite{position:absolute;top:10px;left:10px;z-index:2}.screen-card-favorite .icon-button{width:32px;height:32px;min-height:32px;background:rgba(12,13,25,.75);border-color:var(--track);color:var(--text)}.screen-card-favorite .icon-button.active{color:var(--favorite)}
 .gallery-actions .gallery-favorite{margin-left:auto;display:inline-flex;align-items:center;color:var(--text-subtle)}.gallery-actions .gallery-favorite.active{color:var(--favorite)}
 .history-entry .favorite-button{flex:none}.favorites-size{color:var(--text-muted);font-size:11px}.favorite-added{display:block;margin-top:4px;color:var(--text-muted);font-size:11px}.gallery-body .combined-badge{margin-left:6px;padding:2px 6px;font-size:10px}
+.favorite-apply-button{display:inline-flex;align-items:center;gap:3px}.favorite-apply-menu{position:fixed;right:auto;min-width:170px;width:max-content;max-width:260px}.favorite-apply-primary{font-size:10px;color:var(--text-muted);font-weight:500}
 /* Tray flyout: the window is transparent over Windows acrylic, so the page
    only tints it with the theme. */
 html.flyout-page,html.flyout-page body{height:100%;background:transparent;overflow:hidden}
