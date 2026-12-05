@@ -7,6 +7,8 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-05
+
 ### Added
 
 - CLI `collage-report` simulates the slideshow on the collection's image

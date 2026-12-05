@@ -17,10 +17,6 @@ and needs no administrator rights.
 - Pauses instead of overwriting when you change the wallpaper in Windows.
 - A CLI for scanning, setting wallpapers, and controlling the slideshow.
 
-## Status
-
-Version 1.1.0 is in development; version 1.0.0 is available on GitHub Releases.
-
 ## Install
 
 Releases offer MindsWall Setup (a per-user installer), the NSIS installer

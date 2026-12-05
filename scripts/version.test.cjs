@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
-const files = ['README.md', 'Cargo.lock', 'crates/core/Cargo.toml', 'crates/cli/Cargo.toml',
+const files = ['Cargo.lock', 'crates/core/Cargo.toml', 'crates/cli/Cargo.toml',
   'src-tauri/Cargo.toml', 'src-tauri/tauri.conf.json', 'ui/package.json', 'ui/package-lock.json',
   'ui/src/main.tsx', 'installer/Cargo.toml', 'installer/tauri.conf.json',
   'installer/ui/package.json', 'installer/ui/package-lock.json'];
@@ -48,10 +48,6 @@ for (const newline of ['\n', '\r\n']) test(`updates all project versions with ${
     assert.ok(lock.includes(`name = "${name}"${newline}version = "2.3.4"`));
   }
   assert.match(fs.readFileSync(path.join(dir, 'ui/src/main.tsx'), 'utf8'), /VERSION 2\.3\.4/);
-  const readme = fs.readFileSync(path.join(dir, 'README.md'), 'utf8');
-  assert.match(readme, /Version 2\.3\.4 is in development/);
-  const originalReadme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  assert.equal(readme.match(/version \S+ is available/)[0], originalReadme.match(/version \S+ is available/)[0]);
 });
 
 test('rejects invalid versions without changing any files', t => {

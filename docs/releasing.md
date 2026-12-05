@@ -33,9 +33,8 @@ node scripts/set-version.cjs 1.2.3
 ```
 
 Use the intended `major.minor.patch` version. The script validates the version
-and the expected entries before writing files. It updates the README's
-development version, UI footer, and the following files, which must match the
-release tag:
+and the expected entries before writing files. It updates the UI footer and the
+following files, which must match the release tag:
 
 - `crates/core/Cargo.toml`
 - `crates/cli/Cargo.toml`
