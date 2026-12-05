@@ -186,6 +186,24 @@ impl Slideshow {
         }
     }
 
+    /// Apply the current image again with the unplayed images of the current
+    /// cycle. Images returned by `apply` count as played in this cycle. Returns
+    /// `None` when no image has been shown yet.
+    pub fn reapply_with<E>(
+        &mut self,
+        mut apply: impl FnMut(&Path, &[PathBuf]) -> Result<Vec<PathBuf>, E>,
+    ) -> Option<Result<PathBuf, E>> {
+        let path = self.current()?.to_path_buf();
+        let upcoming = &self.queue[self.index.min(self.queue.len())..];
+        match apply(&path, upcoming) {
+            Ok(used) => {
+                self.mark_played(&used);
+                Some(Ok(path))
+            }
+            Err(error) => Some(Err(error)),
+        }
+    }
+
     /// Go back to the most recent earlier image that `apply` accepts,
     /// removing earlier images that fail. Returns `None` when there is no
     /// earlier image. On failure the slideshow is left unchanged.

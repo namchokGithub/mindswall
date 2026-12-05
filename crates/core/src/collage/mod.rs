@@ -800,14 +800,17 @@ impl Collages {
     }
 
     /// Use the settings of a reloaded configuration. Remembered combinations
-    /// are dropped when the collage settings or the fit mode change.
-    pub fn configure(&self, config: &crate::config::Config) {
+    /// are dropped when the collage settings or the fit mode change. Returns
+    /// whether the collage settings or fit mode changed.
+    pub fn configure(&self, config: &crate::config::Config) -> bool {
         let span = config.fit_mode == crate::utilities::FitMode::Span;
-        if config.collage != self.settings.get() || span != self.span.get() {
+        let changed = config.collage != self.settings.get() || span != self.span.get();
+        if changed {
             self.shown.borrow_mut().clear();
         }
         self.settings.set(config.collage);
         self.span.set(span);
+        changed
     }
 
     pub fn enabled(&self) -> bool {
@@ -844,6 +847,24 @@ impl Collages {
             self.forget(target, first);
         }
         combined
+    }
+
+    /// Reuse the last combination shown for `first` on `target`, or plan a new
+    /// one from `upcoming` when none is remembered yet.
+    pub fn combine_or_remember(
+        &self,
+        target: &str,
+        first: &Path,
+        upcoming: &[PathBuf],
+        size: impl FnOnce() -> Option<(u32, u32)>,
+    ) -> Option<Combined> {
+        if !self.enabled() {
+            return None;
+        }
+        if let Some(remembered) = self.remembered(target, first) {
+            return Some(remembered);
+        }
+        self.combine_new(target, first, upcoming, size)
     }
 
     /// Plan, render, and remember a new combination; see [`Collages::combine`].

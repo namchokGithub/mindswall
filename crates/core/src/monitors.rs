@@ -262,13 +262,29 @@ impl MonitorShows {
         monitors: &[String],
         apply: &impl Fn(&str, &Path) -> Result<(), String>,
     ) {
+        self.reapply_with(
+            monitors,
+            &|monitor, path, _| apply(monitor, path).map(|()| Vec::new()),
+            &|monitor, path, _| apply(monitor, path).map(|()| Vec::new()),
+        );
+    }
+
+    /// Like [`MonitorShows::reapply`], passing unplayed companions so combined
+    /// wallpapers can be built on the first show or after a reload.
+    pub fn reapply_with(
+        &mut self,
+        monitors: &[String],
+        reapply: &impl Fn(&str, &Path, &[PathBuf]) -> Result<Vec<PathBuf>, String>,
+        next: &impl Fn(&str, &Path, Option<&[PathBuf]>) -> Result<Vec<PathBuf>, String>,
+    ) {
         for monitor in monitors {
             let Some(show) = self.shows.get_mut(monitor) else {
                 continue;
             };
-            let result = match show.current().map(Path::to_path_buf) {
-                Some(path) if apply(monitor, &path).is_ok() => Ok(path),
-                _ => show.next_available(|path| apply(monitor, path)),
+            let result = match show.reapply_with(|path, upcoming| reapply(monitor, path, upcoming))
+            {
+                Some(Ok(path)) => Ok(path),
+                _ => show.next_available_with(|path, upcoming| next(monitor, path, upcoming)),
             };
             if let Err(error) = result {
                 tracing::warn!(%monitor, %error, "monitor wallpaper update failed");
@@ -284,6 +300,19 @@ impl MonitorShows {
         config: &Config,
         changed: &HashSet<PathBuf>,
         apply: &impl Fn(&str, &Path) -> Result<(), String>,
+    ) -> bool {
+        self.apply_file_changes_with(config, changed, &|monitor, path, _| {
+            apply(monitor, path).map(|()| Vec::new())
+        })
+    }
+
+    /// Like [`MonitorShows::apply_file_changes`], passing unplayed companions
+    /// when a monitor moves on to a new image.
+    pub fn apply_file_changes_with(
+        &mut self,
+        config: &Config,
+        changed: &HashSet<PathBuf>,
+        apply: &impl Fn(&str, &Path, Option<&[PathBuf]>) -> Result<Vec<PathBuf>, String>,
     ) -> bool {
         let mut any = false;
         for entry in &config.monitor_folders {
@@ -303,7 +332,8 @@ impl MonitorShows {
             let connected = self.connected.contains(&entry.monitor);
             if connected
                 && current.is_some_and(|path| !show.contains(&path))
-                && let Err(error) = show.next_available(|path| apply(&entry.monitor, path))
+                && let Err(error) =
+                    show.next_available_with(|path, upcoming| apply(&entry.monitor, path, upcoming))
             {
                 tracing::warn!(monitor = %entry.monitor, %error, "monitor wallpaper update failed");
             }
