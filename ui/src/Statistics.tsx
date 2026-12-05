@@ -2,16 +2,19 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Clock, FolderOpen, Images, RefreshCw, Trash2 } from "lucide-react";
 import { ConfirmDialog, type Confirmation } from "./ConfirmDialog";
+import { GalleryPreview } from "./GalleryPreview";
 import { monitorLabel, useMonitors, type MonitorName } from "./Monitors";
 import { PathCopy } from "./PathCopy";
 import { RefreshButton } from "./RefreshButton";
 import { useSnackbar } from "./Snackbar";
 import { LoadingBlock, Spinner } from "./Spinner";
+import { Thumbnail } from "./Utilities";
 import { formatBytes } from "./formatBytes";
 import { formatDuration } from "./formatDuration";
 
 type Bucket = { label: string; changes: number; runtime_secs: number };
 type ImageRow = { path: string; shown: number; secs: number };
+type TopTab = "most" | "longest";
 type Report = {
   enabled: boolean;
   days: number | null;
@@ -82,18 +85,106 @@ function Activity({ buckets, days }: { buckets: Bucket[]; days: number | null })
 }
 
 function Shares({ title, shares, total }: { title: string; shares: Share[]; total: number }) {
-  return <div className="stat-shares"><strong>{title}</strong>{shares.map(share => <div className="stat-share" key={share.name}>
-    <span>{share.name}</span><div className="stat-meter"><div style={{ width: `${total ? (share.count / total) * 100 : 0}%` }}/></div><small>{number(share.count)} · {total ? Math.round((share.count / total) * 100) : 0}%</small>
-  </div>)}</div>;
+  return <div className="stat-subcard stat-shares">
+    <strong>{title}</strong>
+    {shares.map(share => {
+      const pct = total ? Math.round((share.count / total) * 100) : 0;
+      return <div className="stat-share-row" key={share.name}>
+        <div className="stat-share-head"><span>{share.name}</span><small className="stat-num">{number(share.count)} · {pct}%</small></div>
+        <div className="stat-meter"><div style={{ width: `${total ? (share.count / total) * 100 : 0}%` }}/></div>
+      </div>;
+    })}
+  </div>;
 }
 
-function ImageList({ rows, value, copied }: { rows: ImageRow[]; value: (row: ImageRow) => number; copied: (ok: boolean) => void }) {
+function TopWallpapers({ most, longest, copied, onPreview }: {
+  most: ImageRow[];
+  longest: ImageRow[];
+  copied: (ok: boolean) => void;
+  onPreview: (path: string) => void;
+}) {
+  const [tab, setTab] = useState<TopTab>("most");
+  const rows = tab === "most" ? most : longest;
+  const value = (row: ImageRow) => tab === "most" ? row.shown : row.secs;
   const top = Math.max(1, ...rows.map(value));
-  return <>{rows.map(row => <div className="stat-image" key={row.path}>
-    <div className="stat-image-name"><strong className="selectable" title={fileName(row.path)}>{fileName(row.path)}</strong><span>{formatDuration(row.secs)}</span></div>
-    <div className="stat-meter"><div style={{ width: `${(value(row) / top) * 100}%` }}/></div>
-    <div className="stat-image-name"><small>Displayed {times(row.shown)}</small><PathCopy path={folderOf(row.path)} copied={copied}/></div>
-  </div>)}</>;
+  return <div className="panel stat-panel">
+    <div className="stat-panel-head">
+      <div>
+        <strong>Top wallpapers</strong>
+        <small>{tab === "most" ? "Ranked by how many times each wallpaper was displayed." : "Ranked by total time spent on screen."}</small>
+      </div>
+      <div className="gallery-views" role="group" aria-label="Top wallpapers ranking">
+        <button type="button" className="secondary" aria-pressed={tab === "most"} onClick={() => setTab("most")}>Most displayed</button>
+        <button type="button" className="secondary" aria-pressed={tab === "longest"} onClick={() => setTab("longest")}>Longest displayed</button>
+      </div>
+    </div>
+    {rows.length === 0 ? <small>Nothing displayed yet.</small> : <ol className="stat-rank-list">
+      {rows.map((row, index) => <li className="stat-rank-row" key={row.path}>
+        <span className="stat-rank stat-num">{index + 1}</span>
+        <button type="button" className="stat-thumb gallery-preview-button" aria-label={`Preview ${fileName(row.path)}`} onClick={() => onPreview(row.path)}>
+          <Thumbnail path={row.path} source="stats_thumbnail"/>
+        </button>
+        <div className="stat-rank-body">
+          <div className="stat-rank-top">
+            <strong className="selectable" title={fileName(row.path)}>{fileName(row.path)}</strong>
+            <span className="stat-rank-primary stat-num">{tab === "most" ? times(row.shown) : formatDuration(row.secs)}</span>
+          </div>
+          <div className="stat-meter"><div style={{ width: `${(value(row) / top) * 100}%` }}/></div>
+          <div className="stat-rank-meta">
+            <small className="stat-num">{tab === "most" ? formatDuration(row.secs) : `Displayed ${times(row.shown)}`}</small>
+            <PathCopy path={folderOf(row.path)} copied={copied}/>
+          </div>
+        </div>
+      </li>)}
+    </ol>}
+  </div>;
+}
+
+function LibrarySummary({ library, copied, onPreview }: {
+  library: Library;
+  copied: (ok: boolean) => void;
+  onPreview: (path: string) => void;
+}) {
+  const shown = Math.max(0, library.images - library.never_shown);
+  const shownPct = library.images ? Math.round((shown / library.images) * 100) : 0;
+  const topFolder = Math.max(1, ...library.top_folders.map(folder => folder.shown));
+  return <div className="stat-library-summary">
+    <div className="stat-library-left">
+      <div className="stat-subcard">
+        <div className="stat-coverage-head">
+          <strong>Collection coverage</strong>
+          <span className="stat-rank-primary stat-num">{shownPct}% displayed</span>
+        </div>
+        <div className="stat-meter"><div style={{ width: `${library.images ? (shown / library.images) * 100 : 0}%` }}/></div>
+        <small className="stat-num">{number(shown)} displayed · {number(library.never_shown)} never displayed (of {number(library.images)})</small>
+      </div>
+      <div className="stat-subcard">
+        <strong>Largest image</strong>
+        {library.largest ? <div className="stat-largest">
+          <button type="button" className="stat-thumb gallery-preview-button" aria-label={`Preview ${fileName(library.largest.path)}`} onClick={() => onPreview(library.largest!.path)}>
+            <Thumbnail path={library.largest.path} source="stats_thumbnail"/>
+          </button>
+          <div className="stat-largest-info">
+            <div className="stat-rank-top">
+              <strong className="selectable" title={fileName(library.largest.path)}>{fileName(library.largest.path)}</strong>
+              <span className="stat-rank-primary stat-num">{formatBytes(library.largest.bytes)}</span>
+            </div>
+            <PathCopy path={folderOf(library.largest.path)} copied={copied}/>
+          </div>
+        </div> : <small>No images found.</small>}
+      </div>
+    </div>
+    <div className="stat-subcard stat-shares">
+      <strong>Most used folders</strong>
+      {library.top_folders.length === 0 ? <small>No folder activity yet.</small> : library.top_folders.map(folder => <div className="stat-share-row" key={folder.path}>
+        <div className="stat-share-head">
+          <PathCopy path={folder.path} copied={copied}/>
+          <small className="stat-num">{times(folder.shown)}</small>
+        </div>
+        <div className="stat-meter"><div style={{ width: `${(folder.shown / topFolder) * 100}%` }}/></div>
+      </div>)}
+    </div>
+  </div>;
 }
 
 /** Statistics: how long MindsWall runs, what it shows, and what the collection holds. */
@@ -105,6 +196,7 @@ export function StatisticsPage({ enabled, names, busy, setEnabled }: { enabled: 
   const [libraryLoading, setLibraryLoading] = useState(true);
   const [cache, setCache] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const { monitors } = useMonitors();
   const copied = (ok: boolean) => ok ? setNotice("Folder path copied.") : setError("Could not copy the folder path.");
   const load = useCallback(async () => {
@@ -123,6 +215,7 @@ export function StatisticsPage({ enabled, names, busy, setEnabled }: { enabled: 
   const rangeLabel = days === null ? "all time" : `the last ${days} days`;
   const monitorName = (id: string) => id === "main" ? "Main slideshow" : monitorLabel(id, monitors, names);
   return <>
+    {preview && <GalleryPreview key={preview} path={preview} close={() => setPreview(null)}/>}
     {confirm && <ConfirmDialog request={confirm} close={() => setConfirm(null)}/>}
     <div className="section-title"><div><span className="eyebrow">WALLPAPER INSIGHTS</span><h2>Your statistics</h2></div>
       <div className="history-tools"><div className="gallery-views" role="group" aria-label="Statistics period">{RANGES.map(range => <button key={range.label} className="secondary" aria-pressed={days === range.days} onClick={() => setDays(range.days)}>{range.label}</button>)}</div>
@@ -136,10 +229,7 @@ export function StatisticsPage({ enabled, names, busy, setEnabled }: { enabled: 
         <Card icon={FolderOpen} title="Wallpaper library" value={library ? number(library.images) : "…"} detail={library ? `${number(library.folders)} ${library.folders === 1 ? "folder" : "folders"} · ${formatBytes(library.bytes)}` : "Counting…"}/>
       </div>
       <div className="panel stat-panel"><strong>Wallpaper activity</strong><small>Wallpaper changes per {days === null ? "month" : "day"}, {rangeLabel}.</small><Activity buckets={report.activity} days={days}/></div>
-      <div className="stat-columns">
-        <div className="panel stat-panel"><strong>Most displayed wallpapers</strong>{report.most_shown.length === 0 ? <small>Nothing displayed yet.</small> : <ImageList rows={report.most_shown} value={row => row.shown} copied={copied}/>}</div>
-        <div className="panel stat-panel"><strong>Longest displayed wallpapers</strong>{report.longest_shown.length === 0 ? <small>Nothing displayed yet.</small> : <ImageList rows={report.longest_shown} value={row => row.secs} copied={copied}/>}</div>
-      </div>
+      <TopWallpapers most={report.most_shown} longest={report.longest_shown} copied={copied} onPreview={setPreview}/>
       <div className="stat-columns">
         <div className="panel stat-panel"><strong>Application</strong><dl className="stat-list">
           <div className="stat-list-row"><dt>Current session</dt><dd>{formatDuration(report.session_secs)}</dd></div>
@@ -156,11 +246,7 @@ export function StatisticsPage({ enabled, names, busy, setEnabled }: { enabled: 
             <Shares title="Resolution" shares={library.resolutions} total={library.images}/>
             <Shares title="Orientation" shares={library.orientations} total={library.images}/>
           </div>
-          <dl className="stat-list">
-            <div className="stat-list-row"><dt>Never displayed</dt><dd>{number(library.never_shown)} of {number(library.images)}</dd></div>
-            <div className="stat-list-row"><dt>Largest image</dt><dd>{library.largest ? <><span className="selectable">{fileName(library.largest.path)}</span> · {formatBytes(library.largest.bytes)}</> : "–"}</dd></div>
-            {library.top_folders.map((folder, index) => <div key={folder.path} className="stat-list-row"><dt>{index === 0 ? "Most used folders" : ""}</dt><dd><PathCopy path={folder.path} copied={copied}/> {times(folder.shown)}</dd></div>)}
-          </dl>
+          <LibrarySummary library={library} copied={copied} onPreview={setPreview}/>
         </>}
       </div>
       <div className="panel stat-panel"><strong>Combined wallpapers</strong>

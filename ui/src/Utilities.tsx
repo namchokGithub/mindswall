@@ -29,7 +29,7 @@ function initialGalleryLayout(): GalleryLayout {
 // Two at a time keeps the memory used for decoding low.
 const loadThumbnail = createThumbnailQueue(2);
 
-export function Thumbnail({ path, source = "gallery_thumbnail" }: { path: string; source?: "gallery_thumbnail" | "history_thumbnail" | "favorite_thumbnail" }) {
+export function Thumbnail({ path, source = "gallery_thumbnail" }: { path: string; source?: "gallery_thumbnail" | "history_thumbnail" | "favorite_thumbnail" | "stats_thumbnail" }) {
   const [src, setSrc] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {

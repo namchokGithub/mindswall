@@ -171,6 +171,16 @@ mod tests {
     }
 
     #[test]
+    fn stats_images_tracks_shown_and_largest_separately() {
+        let mut stats = StatsImages::default();
+        stats.shown = vec![PathBuf::from("a.jpg"), PathBuf::from("b.jpg")];
+        stats.largest = Some(PathBuf::from("big.png"));
+        assert!(stats.contains(std::path::Path::new("a.jpg")));
+        assert!(stats.contains(std::path::Path::new("big.png")));
+        assert!(!stats.contains(std::path::Path::new("other.jpg")));
+    }
+
+    #[test]
     fn all_monitors_share_main_only_without_enabled_own_folders_or_colors() {
         use mindswall_core::config::{Folder, MonitorColor, MonitorFolders};
 
@@ -473,6 +483,21 @@ fn folder_paths(config: &Config) -> std::collections::HashSet<PathBuf> {
 
 #[derive(Default)]
 struct GalleryState(std::sync::Arc<Mutex<Vec<PathBuf>>>);
+
+#[derive(Default)]
+struct StatsImages {
+    shown: Vec<PathBuf>,
+    largest: Option<PathBuf>,
+}
+
+impl StatsImages {
+    fn contains(&self, path: &std::path::Path) -> bool {
+        self.shown.iter().any(|image| image == path) || self.largest.as_deref() == Some(path)
+    }
+}
+
+#[derive(Default)]
+struct StatsImagesState(std::sync::Arc<Mutex<StatsImages>>);
 
 #[derive(serde::Serialize)]
 struct GalleryPage {
@@ -813,16 +838,30 @@ async fn history_thumbnail(path: PathBuf) -> Result<tauri::ipc::Response, String
 }
 
 /// Gallery commands accept images in the current collection, exclusions,
-/// currently shown wallpapers, or saved favorites.
-fn gallery_image(gallery: &Mutex<Vec<PathBuf>>, path: &std::path::Path) -> Result<(), String> {
-    // Release the gallery lock before reading the config or asking the
-    // slideshow, which can take a while, so other gallery commands do not wait.
+/// currently shown wallpapers, saved favorites, or images listed on Statistics.
+fn gallery_image(
+    gallery: &Mutex<Vec<PathBuf>>,
+    stats: Option<&Mutex<StatsImages>>,
+    path: &std::path::Path,
+) -> Result<(), String> {
+    // Release locks before reading the config or asking the slideshow,
+    // which can take a while, so other gallery commands do not wait.
     let listed = gallery
         .lock()
         .map_err(|e| e.to_string())?
         .iter()
         .any(|image| image == path);
+    let in_stats = stats
+        .map(|state| {
+            state
+                .lock()
+                .map_err(|e| e.to_string())
+                .map(|images| images.contains(path))
+        })
+        .transpose()?
+        .unwrap_or(false);
     if !listed
+        && !in_stats
         && !get_config()?.excluded.iter().any(|image| image == path)
         && !is_shown(path)
         && !is_favorite(path)
@@ -870,11 +909,13 @@ fn is_shown(path: &std::path::Path) -> bool {
 #[tauri::command]
 async fn gallery_details(
     state: tauri::State<'_, GalleryState>,
+    stats: tauri::State<'_, StatsImagesState>,
     path: PathBuf,
 ) -> Result<mindswall_core::utilities::ImageProperties, String> {
     let gallery = state.0.clone();
+    let stats = stats.0.clone();
     blocking(move || {
-        gallery_image(&gallery, &path)?;
+        gallery_image(&gallery, Some(&stats), &path)?;
         mindswall_core::utilities::image_properties(&path).map_err(|e| e.to_string())
     })
     .await
@@ -884,11 +925,13 @@ async fn gallery_details(
 #[tauri::command]
 async fn gallery_preview(
     state: tauri::State<'_, GalleryState>,
+    stats: tauri::State<'_, StatsImagesState>,
     path: PathBuf,
 ) -> Result<tauri::ipc::Response, String> {
     let gallery = state.0.clone();
+    let stats = stats.0.clone();
     blocking(move || {
-        gallery_image(&gallery, &path)?;
+        gallery_image(&gallery, Some(&stats), &path)?;
         png_preview(&path, 1280, 960)
     })
     .await
@@ -1074,7 +1117,7 @@ async fn toggle_favorite(
             return toggle_showing(monitor.as_deref()).map(|(favorite, _)| favorite);
         }
         let known = mindswall_core::favorites::find(&path, &[]).is_some()
-            || gallery_image(&gallery, &path).is_ok()
+            || gallery_image(&gallery, None, &path).is_ok()
             || mindswall_core::history::History::load(
                 &mindswall_core::history::History::default_path().map_err(|e| e.to_string())?,
             )
@@ -1163,17 +1206,53 @@ fn record_manual(path: &std::path::Path, monitor: Option<String>) -> std::io::Re
     mindswall_core::history::History::record(path, monitor)
 }
 
+/// The thumbnail of an image listed on the Statistics page.
+#[tauri::command]
+async fn stats_thumbnail(
+    stats: tauri::State<'_, StatsImagesState>,
+    path: PathBuf,
+) -> Result<tauri::ipc::Response, String> {
+    let stats = stats.0.clone();
+    blocking(move || {
+        if !stats.lock().map_err(|e| e.to_string())?.contains(&path) {
+            return Err("Image is not in the statistics list".into());
+        }
+        cached_thumbnail(&path)
+    })
+    .await
+    .map(tauri::ipc::Response::new)
+}
+
 /// Usage statistics for the last `days` days, or all time without `days`.
 #[tauri::command]
-async fn statistics(days: Option<u32>) -> Result<mindswall_core::stats::Report, String> {
-    blocking(move || Ok(mindswall_core::stats::report(days))).await
+async fn statistics(
+    stats: tauri::State<'_, StatsImagesState>,
+    days: Option<u32>,
+) -> Result<mindswall_core::stats::Report, String> {
+    let stats = stats.0.clone();
+    blocking(move || {
+        let report = mindswall_core::stats::report(days);
+        if let Ok(mut images) = stats.lock() {
+            images.shown = report
+                .most_shown
+                .iter()
+                .chain(&report.longest_shown)
+                .map(|row| row.path.clone())
+                .collect();
+        }
+        Ok(report)
+    })
+    .await
 }
 
 /// What the collection holds: sizes, formats, resolutions, and folders. Reads
 /// every image's header, so it can take a while for a large collection.
 #[tauri::command]
-async fn library_statistics() -> Result<mindswall_core::stats::Library, String> {
-    blocking(|| {
+async fn library_statistics(
+    stats: tauri::State<'_, StatsImagesState>,
+) -> Result<mindswall_core::stats::Library, String> {
+    let stats = stats.0.clone();
+    blocking(move || {
         let config = get_config()?;
         let mut images = config.images().map_err(|e| e.to_string())?;
         for entry in &config.monitor_folders {
@@ -1199,7 +1278,11 @@ async fn library_statistics() -> Result<mindswall_core::stats::Library, String> 
             .collect();
         folders.sort();
         folders.dedup();
-        Ok(mindswall_core::stats::library(&images, &folders))
+        let library = mindswall_core::stats::library(&images, &folders);
+        if let Ok(mut tracked) = stats.lock() {
+            tracked.largest = library.largest.as_ref().map(|entry| entry.path.clone());
+        }
+        Ok(library)
     })
     .await
 }
@@ -2103,6 +2186,7 @@ pub fn run() {
         )
         .manage(ServiceState::default())
         .manage(GalleryState::default())
+        .manage(StatsImagesState::default())
         .manage(HotkeyState::default())
         .manage(FlyoutState::default())
         .invoke_handler(tauri::generate_handler![
@@ -2129,6 +2213,7 @@ pub fn run() {
             gallery_images,
             gallery_thumbnail,
             history_thumbnail,
+            stats_thumbnail,
             gallery_details,
             gallery_preview,
             apply_image,
