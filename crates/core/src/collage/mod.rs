@@ -5,6 +5,7 @@
 
 mod adaptive;
 mod auto;
+pub mod report;
 
 pub use adaptive::{crop_loss, plan_adaptive};
 pub use auto::{Choice, plan_auto};
@@ -43,6 +44,49 @@ const IMAGE_COST: f64 = 0.02;
 const MAX_SHAPE: f64 = 4.0;
 /// Combined wallpapers kept on disk and remembered for Previous.
 const KEEP: usize = 10;
+
+/// Plan `first` (of size `first_size`) with the layout in `settings`, from
+/// `candidates` in cycle order, for a monitor of `size`. Returns the plan,
+/// or `None` to show `first` alone, and the name of the layout used.
+pub(crate) fn plan_layout(
+    settings: CollageSettings,
+    first_size: (u32, u32),
+    candidates: Vec<(PathBuf, (u32, u32))>,
+    size: (u32, u32),
+    recent: &[String],
+) -> (Option<Plan>, &'static str) {
+    match settings.layout {
+        CollageLayout::Row => (
+            plan_row(first_size, candidates, size, settings.gap),
+            "side by side",
+        ),
+        CollageLayout::Justified => (
+            plan(first_size, candidates, size, settings.gap),
+            "justified",
+        ),
+        CollageLayout::Grid => (
+            plan_grid(first_size, candidates, size, settings.grid_gap),
+            "grid",
+        ),
+        CollageLayout::Adaptive => (
+            plan_adaptive(first_size, candidates, size, settings.grid_gap, recent),
+            "adaptive",
+        ),
+        CollageLayout::Auto => {
+            match plan_auto(
+                first_size,
+                candidates,
+                size,
+                settings.gap,
+                settings.grid_gap,
+                recent,
+            ) {
+                Some((plan, choice)) => (Some(plan), choice.name()),
+                None => (None, "auto"),
+            }
+        }
+    }
+}
 
 /// Where one image is drawn on the combined wallpaper, in pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -824,37 +868,7 @@ impl Collages {
         let sizes_ms = elapsed_ms(started) - monitor_ms;
         let settings = self.settings.get();
         let recent: Vec<String> = self.recent.borrow().iter().cloned().collect();
-        let (planned, layout) = match settings.layout {
-            CollageLayout::Row => (
-                plan_row(first_size, candidates, size, settings.gap),
-                "side by side",
-            ),
-            CollageLayout::Justified => (
-                plan(first_size, candidates, size, settings.gap),
-                "justified",
-            ),
-            CollageLayout::Grid => (
-                plan_grid(first_size, candidates, size, settings.grid_gap),
-                "grid",
-            ),
-            CollageLayout::Adaptive => (
-                plan_adaptive(first_size, candidates, size, settings.grid_gap, &recent),
-                "adaptive",
-            ),
-            CollageLayout::Auto => {
-                match plan_auto(
-                    first_size,
-                    candidates,
-                    size,
-                    settings.gap,
-                    settings.grid_gap,
-                    &recent,
-                ) {
-                    Some((plan, choice)) => (Some(plan), choice.name()),
-                    None => (None, "auto"),
-                }
-            }
-        };
+        let (planned, layout) = plan_layout(settings, first_size, candidates, size, &recent);
         let plan_ms = elapsed_ms(started) - monitor_ms - sizes_ms;
         let Some(plan) = planned else {
             tracing::info!(

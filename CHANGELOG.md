@@ -9,6 +9,10 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ### Added
 
+- CLI `collage-report` simulates the slideshow on the collection's image
+  sizes and describes the combined wallpapers it would make (layouts, images
+  per wallpaper, cell balance, positions, crop, and common arrangements), to
+  compare layouts and settings with a fixed seed.
 - A left click on the tray icon opens a flyout over the taskbar with the
   current wallpaper, time to the next change, favorite, Previous, Pause, Next,
   Shuffle, fit mode, Combine, the change interval, and links to Statistics,
