@@ -172,9 +172,10 @@ mod tests {
 
     #[test]
     fn stats_images_tracks_shown_and_largest_separately() {
-        let mut stats = StatsImages::default();
-        stats.shown = vec![PathBuf::from("a.jpg"), PathBuf::from("b.jpg")];
-        stats.largest = Some(PathBuf::from("big.png"));
+        let stats = StatsImages {
+            shown: vec![PathBuf::from("a.jpg"), PathBuf::from("b.jpg")],
+            largest: Some(PathBuf::from("big.png")),
+        };
         assert!(stats.contains(std::path::Path::new("a.jpg")));
         assert!(stats.contains(std::path::Path::new("big.png")));
         assert!(!stats.contains(std::path::Path::new("other.jpg")));

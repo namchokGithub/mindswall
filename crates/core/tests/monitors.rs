@@ -364,5 +364,5 @@ fn reapply_with_supplies_upcoming_companions_on_first_show_and_reload() {
         },
         &|_, _, _| panic!("reapply should keep the current image when available"),
     );
-    assert_eq!(seen_reapply.borrow().as_slice(), &[c.clone()]);
+    assert_eq!(seen_reapply.borrow().as_slice(), std::slice::from_ref(&c));
 }
