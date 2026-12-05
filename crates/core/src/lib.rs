@@ -5,6 +5,7 @@ pub mod cycle;
 pub mod duplicates;
 pub mod editor;
 pub mod explorer;
+pub mod favorites;
 pub mod history;
 pub mod ipc;
 pub mod logs;

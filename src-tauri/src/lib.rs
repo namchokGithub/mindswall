@@ -84,6 +84,7 @@ fn parse_hotkeys(
         (&hotkeys.next, "next"),
         (&hotkeys.previous, "previous"),
         (&hotkeys.pause, "pause"),
+        (&hotkeys.favorite, "favorite"),
     ] {
         if value.trim().is_empty() {
             continue;
@@ -119,6 +120,7 @@ mod tests {
             next: "Ctrl+Alt+Right".into(),
             previous: "Alt+Control+ArrowRight".into(),
             pause: String::new(),
+            favorite: String::new(),
         };
         assert!(parse_hotkeys(&hotkeys).is_err());
         hotkeys.previous = "invalid shortcut".into();
@@ -166,8 +168,9 @@ mod tests {
             next: "Ctrl+Alt+ArrowRight".into(),
             previous: "Ctrl+Shift+KeyA".into(),
             pause: "F12".into(),
+            favorite: "Ctrl+Alt+KeyF".into(),
         };
-        assert_eq!(parse_hotkeys(&hotkeys).unwrap().len(), 3);
+        assert_eq!(parse_hotkeys(&hotkeys).unwrap().len(), 4);
     }
 }
 
@@ -234,7 +237,8 @@ fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .text("previous", "Previous")
         .text("next", "Next")
         .text("pause", "Pause")
-        .text("resume", "Resume");
+        .text("resume", "Resume")
+        .text("favorite", "Favorite current wallpaper");
     let config = get_config().ok();
     if let Some(config) = &config {
         let mut submenu = SubmenuBuilder::new(app, "Change picture every");
@@ -769,6 +773,232 @@ async fn apply_image(state: tauri::State<'_, GalleryState>, path: PathBuf) -> Re
             .map_err(|e| format!("Wallpaper changed, but history could not be saved: {e}"))
     })
     .await
+}
+
+/// What the main slideshow, or one monitor's own slideshow, shows now.
+struct Showing {
+    path: PathBuf,
+    combined: Vec<PathBuf>,
+    /// The combined wallpaper file, when images are combined.
+    display: Option<PathBuf>,
+}
+
+/// The wallpaper shown on `monitor`, or by the main slideshow with `None` or
+/// when the monitor shows the main slideshow.
+fn showing(monitor: Option<&str>) -> Result<Showing, String> {
+    let status = overview_status_inner().map_err(|_| "Start the slideshow first.".to_owned())?;
+    if let Some(id) = monitor
+        && let Some(show) = status.monitors.iter().find(|show| show.monitor == id)
+    {
+        return Ok(Showing {
+            path: show
+                .current
+                .clone()
+                .ok_or("Nothing is shown on this monitor.")?,
+            combined: show.combined.clone(),
+            display: show.display.clone(),
+        });
+    }
+    Ok(Showing {
+        path: status.current.ok_or("Nothing is shown now.")?,
+        combined: status.combined,
+        display: status.display,
+    })
+}
+
+/// Add the wallpaper shown on `monitor` to favorites, or remove it. Returns
+/// whether it is a favorite now and its image.
+fn toggle_showing(monitor: Option<&str>) -> Result<(bool, PathBuf), String> {
+    if let Some(id) = monitor
+        && get_config()?
+            .monitor_colors
+            .iter()
+            .any(|entry| entry.monitor == id)
+    {
+        return Err("This monitor shows a solid color.".into());
+    }
+    let shown = showing(monitor)?;
+    let rendered = shown
+        .display
+        .as_deref()
+        .filter(|_| !shown.combined.is_empty());
+    let favorite = mindswall_core::favorites::toggle(&shown.path, &shown.combined, rendered)?;
+    Ok((favorite, shown.path))
+}
+
+/// The monitor under the mouse pointer.
+fn monitor_under_cursor(app: &tauri::AppHandle) -> Option<String> {
+    let cursor = app.cursor_position().ok()?;
+    let (x, y) = (cursor.x.floor() as i32, cursor.y.floor() as i32);
+    mindswall_core::wallpaper::list_monitors()
+        .ok()?
+        .into_iter()
+        .find(|monitor| {
+            x >= monitor.x
+                && x < monitor.x + monitor.width
+                && y >= monitor.y
+                && y < monitor.y + monitor.height
+        })
+        .map(|monitor| monitor.id)
+}
+
+#[derive(Clone, serde::Serialize)]
+struct FavoriteChange {
+    favorite: bool,
+    name: String,
+}
+
+/// The favorite shortcut and tray item: add the wallpaper on the monitor
+/// under the mouse pointer to favorites, or remove it. An open window shows
+/// the result.
+fn favorite_under_cursor(app: &tauri::AppHandle) {
+    let monitor = monitor_under_cursor(app);
+    match toggle_showing(monitor.as_deref()) {
+        Ok((favorite, path)) => {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let _ = app.emit("favorites-changed", FavoriteChange { favorite, name });
+        }
+        Err(error) => {
+            eprintln!("Could not change favorites: {error}");
+            let _ = app.emit("favorites-error", error);
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct FavoriteView {
+    #[serde(flatten)]
+    favorite: mindswall_core::favorites::Favorite,
+    /// The file applied as wallpaper and shown as its thumbnail.
+    wallpaper: PathBuf,
+    /// Whether that file still exists.
+    available: bool,
+}
+
+#[derive(serde::Serialize)]
+struct FavoritesList {
+    entries: Vec<FavoriteView>,
+    limit: usize,
+    /// Bytes used by saved combined wallpapers.
+    bytes: u64,
+}
+
+#[tauri::command]
+async fn favorites() -> Result<FavoritesList, String> {
+    blocking(|| {
+        let dir = mindswall_core::favorites::dir().ok_or("user data directory unavailable")?;
+        let entries = mindswall_core::favorites::list()
+            .into_iter()
+            .map(|favorite| {
+                let wallpaper = favorite.wallpaper(&dir);
+                FavoriteView {
+                    available: wallpaper.is_file(),
+                    wallpaper,
+                    favorite,
+                }
+            })
+            .collect();
+        Ok(FavoritesList {
+            entries,
+            limit: mindswall_core::favorites::LIMIT,
+            bytes: mindswall_core::favorites::saved_bytes(),
+        })
+    })
+    .await
+}
+
+/// Add a wallpaper to favorites, or remove it. A combined wallpaper must be
+/// the one shown now on `monitor` (or the main slideshow); a single image
+/// must be in the collection, shown now, or in History.
+#[tauri::command]
+async fn toggle_favorite(
+    state: tauri::State<'_, GalleryState>,
+    path: PathBuf,
+    combined: Vec<PathBuf>,
+    monitor: Option<String>,
+) -> Result<bool, String> {
+    let gallery = state.0.clone();
+    blocking(move || {
+        if !combined.is_empty() {
+            let shown = showing(monitor.as_deref())?;
+            if shown.path != path || shown.combined != combined {
+                return Err("This combined wallpaper is no longer shown.".into());
+            }
+            return toggle_showing(monitor.as_deref()).map(|(favorite, _)| favorite);
+        }
+        let known = mindswall_core::favorites::find(&path, &[]).is_some()
+            || gallery_image(&gallery, &path).is_ok()
+            || mindswall_core::history::History::load(
+                &mindswall_core::history::History::default_path().map_err(|e| e.to_string())?,
+            )
+            .is_ok_and(|history| history.entries.iter().any(|entry| entry.path == path));
+        if !known {
+            return Err("Image is not in the current collection".into());
+        }
+        mindswall_core::favorites::toggle(&path, &[], None)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn remove_favorite(id: String) -> Result<(), String> {
+    blocking(move || mindswall_core::favorites::remove(&id)).await
+}
+
+/// Apply a favorite to `monitor`, or to every monitor with `None`. A single
+/// image in the main collection is shown through the slideshow, which then
+/// continues from it.
+#[tauri::command]
+async fn apply_favorite(id: String, monitor: Option<String>) -> Result<(), String> {
+    blocking(move || {
+        let _manual = mindswall_core::stats::manual_scope(true);
+        let favorite = mindswall_core::favorites::get(&id).ok_or("Favorite not found")?;
+        let dir = mindswall_core::favorites::dir().ok_or("user data directory unavailable")?;
+        let file = favorite.wallpaper(&dir);
+        if !file.is_file() {
+            return Err("The image of this favorite is missing.".into());
+        }
+        if monitor.is_none()
+            && favorite.combined.is_empty()
+            && ipc::send(Command::Status).is_ok()
+            && ipc::send(Command::Set(favorite.path.clone())).is_ok_and(|response| response.ok)
+        {
+            return Ok(());
+        }
+        match &monitor {
+            Some(id) => mindswall_core::wallpaper::set_monitor_wallpaper(id, &file)?,
+            None => SystemWallpaper
+                .set_wallpaper(&file)
+                .map_err(|e| e.to_string())?,
+        }
+        mindswall_core::history::History::record_combined(
+            &favorite.path,
+            monitor,
+            favorite.combined.clone(),
+        )
+        .map_err(|e| format!("Wallpaper changed, but history could not be saved: {e}"))
+    })
+    .await
+}
+
+/// The thumbnail of a favorite's image or saved combined wallpaper.
+#[tauri::command]
+async fn favorite_thumbnail(path: PathBuf) -> Result<tauri::ipc::Response, String> {
+    blocking(move || {
+        let dir = mindswall_core::favorites::dir().ok_or("user data directory unavailable")?;
+        if !mindswall_core::favorites::list()
+            .iter()
+            .any(|favorite| favorite.wallpaper(&dir) == path)
+        {
+            return Err("Image is not a favorite".into());
+        }
+        cached_thumbnail(&path)
+    })
+    .await
+    .map(tauri::ipc::Response::new)
 }
 
 /// Record a wallpaper the user applied from the window, counted as a manual
@@ -1449,6 +1679,11 @@ pub fn run() {
                         .try_lock()
                         .ok()
                         .and_then(|keys| keys.get(&shortcut.id()).map(|(_, action)| *action));
+                    if action == Some("favorite") {
+                        let app = app.clone();
+                        std::thread::spawn(move || favorite_under_cursor(&app));
+                        return;
+                    }
                     if let Some(action) = action {
                         std::thread::spawn(move || {
                             let command = match action {
@@ -1518,6 +1753,11 @@ pub fn run() {
             recheck_duplicates,
             clear_cache,
             statistics,
+            favorites,
+            toggle_favorite,
+            remove_favorite,
+            apply_favorite,
+            favorite_thumbnail,
             library_statistics,
             reset_statistics,
             profile_status,
@@ -1543,6 +1783,10 @@ pub fn run() {
                 .tooltip("MindsWall")
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "open" => show_main_window(app),
+                    "favorite" => {
+                        let app = app.clone();
+                        std::thread::spawn(move || favorite_under_cursor(&app));
+                    }
                     "quit" => app.exit(0),
                     action => {
                         if let Some(seconds) = action

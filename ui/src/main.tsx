@@ -8,6 +8,7 @@ import {
   ChartColumn,
   ChevronRight,
   FolderOpen,
+  Heart,
   History,
   Image,
   LayoutGrid,
@@ -43,6 +44,7 @@ import { FitModeSelect, IntervalSelect } from "./SettingControls";
 import { LoadingBlock, Spinner } from "./Spinner";
 import { StorageSettings } from "./Storage";
 import { StatisticsPage } from "./Statistics";
+import { FavoritesPage } from "./Favorites";
 import "./style.css";
 
 type Folder = { path: string; enabled: boolean; recursive: boolean };
@@ -59,7 +61,7 @@ type Config = {
   record_statistics: boolean;
   profiles: { name: string }[];
   active_profile: string | null;
-  hotkeys: { next: string; previous: string; pause: string };
+  hotkeys: { next: string; previous: string; pause: string; favorite: string };
 } & UtilityConfig;
 type Page =
   | "overview"
@@ -67,6 +69,7 @@ type Page =
   | "gallery"
   | "monitors"
   | "history"
+  | "favorites"
   | "statistics"
   | "profiles"
   | "editor"
@@ -208,6 +211,20 @@ function App() {
     )
       .then(keep)
       .catch(() => {});
+    // The favorite shortcut and tray item work without the window; an open
+    // window tells what they did.
+    listen<{ favorite: boolean; name: string }>("favorites-changed", (event) =>
+      setMessage(
+        event.payload.favorite
+          ? `${event.payload.name} added to favorites.`
+          : `${event.payload.name} removed from favorites.`,
+      ),
+    )
+      .then(keep)
+      .catch(() => {});
+    listen<string>("favorites-error", (event) => setError(event.payload))
+      .then(keep)
+      .catch(() => {});
     update();
     return () => {
       active = false;
@@ -215,7 +232,7 @@ function App() {
       document.removeEventListener("visibilitychange", update);
       if (timer !== undefined) window.clearInterval(timer);
     };
-  }, [refreshStatus, setMessage]);
+  }, [refreshStatus, setMessage, setError]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -373,6 +390,7 @@ function App() {
     { id: "monitors", label: "Monitors", icon: Monitor },
     { id: "folders", label: "Folders", icon: FolderOpen },
     { id: "gallery", label: "Gallery", icon: Image },
+    { id: "favorites", label: "Favorites", icon: Heart },
     { id: "history", label: "History", icon: History },
     { id: "statistics", label: "Statistics", icon: ChartColumn },
     { id: "profiles", label: "Profiles", icon: Layers },
@@ -461,6 +479,8 @@ function App() {
                         ? "A collection of moments."
                         : page === "history"
                           ? "Take another look."
+                          : page === "favorites"
+                            ? "The ones you love."
                           : page === "statistics"
                             ? "Your wallpaper story."
                           : page === "monitors"
@@ -478,6 +498,8 @@ function App() {
                         ? "Find a favorite for your desktop."
                         : page === "history"
                           ? "Revisit wallpapers you have enjoyed."
+                          : page === "favorites"
+                            ? "Keep your best wallpapers close."
                           : page === "statistics"
                             ? "See how your desktop has changed over time."
                           : page === "monitors"
@@ -863,6 +885,9 @@ function App() {
                 )}
                 {page === "history" && (
                   <HistoryPage names={config.monitor_names} />
+                )}
+                {page === "favorites" && (
+                  <FavoritesPage names={config.monitor_names} busy={busy} />
                 )}
                 {page === "statistics" && (
                   <StatisticsPage

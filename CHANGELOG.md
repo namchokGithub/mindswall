@@ -16,6 +16,12 @@ All notable changes to MindsWall are recorded here. The format follows
   image, never displayed images, most used folders), and combined wallpapers
   by layout with their average time. Statistics stay on this computer in
   `data\stats.json`; they can be turned off or reset.
+- **Favorites**: up to 500 favorite wallpapers, single images and combined
+  wallpapers (saved as one image in `data\favorites`, so they stay after the
+  cache is cleared). Add them with the heart on Overview, in the Gallery, or
+  in History, from the tray (**Favorite current wallpaper**), or with a new
+  keyboard shortcut that adds or removes the wallpaper on the monitor under
+  the mouse pointer. **Favorites** applies them to every monitor or one.
 
 ## [1.1.0] - 2026-12-01
 

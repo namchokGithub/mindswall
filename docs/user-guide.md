@@ -17,7 +17,7 @@ place while the page scrolls.
 
 Closing the window releases its WebView to save memory while the app keeps
 running in the system tray; use the tray menu to open the window again, move
-to the next or previous image, pause, change how often the picture changes
+to the next or previous image, pause, add the current wallpaper to favorites, change how often the picture changes
 (**Change picture every**), switch profiles, or quit. While the window is minimized, the app stops polling the
 slideshow status.
 
@@ -105,6 +105,34 @@ entry shows the file name and only its last folder (for example
 `******\wallpapers`); select the folder to copy its full path. With
 more than one display, each entry names its display, and a filter shows one
 display.
+
+## Favorites
+
+<!-- Screenshot: images/favorites.png (see docs/images/README.md) -->
+
+Keep up to 500 favorite wallpapers. Select the heart on a card on
+**Overview** (the main slideshow or a monitor with its own folders), on an
+image in the **Gallery**, or on a single image in **History**; select it
+again to remove the favorite. The tray item **Favorite current wallpaper**
+and the **Favorite the wallpaper under the pointer** shortcut (**Settings** >
+**Keyboard shortcuts**, not set at first) do the same for the monitor under
+the mouse pointer; an open window says what changed. A monitor with a solid
+color has nothing to add.
+
+A single image is kept by its path. A combined wallpaper is kept as a copy of
+the combined image in `data\favorites` (one file of a few MB each, nothing
+else is copied), so it looks the same and stays after the cache is cleared;
+it can only be added while it is shown, since History does not keep the
+combined image. When 500 are saved, remove some before adding more.
+
+**Favorites** lists them, newest first, with all, single, or combined ones,
+and how much the saved combined images use. **Set wallpaper** applies one to
+every monitor, or, with more than one monitor, to the one chosen in **Apply
+to**. A single image in the main collection is shown through the slideshow,
+which continues from it; anything else is set directly and the slideshow
+replaces it at its next change. A favorite whose image was moved or deleted
+shows **Missing** and can only be removed. Applying a favorite counts as a
+manual change in **Statistics**.
 
 ## Statistics
 
@@ -278,7 +306,8 @@ wallpaper at its next change.
 - **Theme**: Light, Dark, or System (follows the Windows app mode).
 - **Start with Windows**: starts the app in the tray without a window
   (`--hidden`).
-- **Keyboard shortcuts** for next, previous, and pause, recorded from the
+- **Keyboard shortcuts** for next, previous, pause, and adding the wallpaper
+  under the mouse pointer to favorites (or removing it), recorded from the
   keyboard.
 - Filters (fit, minimum resolution, orientation, aspect ratio), exclusions,
   and combined wallpapers.

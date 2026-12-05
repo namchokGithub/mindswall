@@ -9,7 +9,7 @@ import { displayShortcut, shortcutFromKey } from "./shortcutCapture";
 
 type Profile = { name: string };
 type ExtendedConfig = { profiles: Profile[]; active_profile: string | null };
-type Hotkeys = { next: string; previous: string; pause: string };
+type Hotkeys = { next: string; previous: string; pause: string; favorite: string };
 type EditResult = { path: string; width: number; height: number };
 type Props = { config: ExtendedConfig; status: { active: string | null; changed: boolean }; refresh: () => Promise<void> };
 
@@ -129,7 +129,7 @@ export function HotkeySettings({ hotkeys, refresh }: { hotkeys: Hotkeys; refresh
   useEffect(() => { invoke<string | null>("hotkey_error").then(value => { if (value) setError(value); }).catch(() => {}); }, [setError]);
   async function apply() { setBusy(true); setError(""); setNotice(""); try { await invoke("set_hotkeys", { hotkeys: draft }); await refresh(); setNotice("Shortcuts saved."); } catch (e) { setError(String(e)); } finally { setBusy(false); } }
   return <><div className="section-title utility-heading"><div><span className="eyebrow">SHORTCUTS</span><h2>Control from anywhere</h2></div></div>
-    <div className="panel editor-panel"><small>Select Record, then press a key combination. Press Escape to cancel. Clear disables a shortcut.</small><div className="shortcut-fields">{([ ["Next wallpaper", "next"], ["Previous wallpaper", "previous"], ["Pause or resume", "pause"] ] as const).map(([label, key]) => <div className="shortcut-field" key={key}><span id={`shortcut-${key}`}>{label}</span><div className="shortcut-actions"><button type="button" className="shortcut-record" disabled={busy} aria-labelledby={`shortcut-${key} shortcut-value-${key}`} aria-pressed={recording === key} onClick={() => { setRecording(key); setCaptureHint(""); }} onBlur={() => { setRecording(null); setCaptureHint(""); }} onKeyDown={e => {
+    <div className="panel editor-panel"><small>Select Record, then press a key combination. Press Escape to cancel. Clear disables a shortcut.</small><div className="shortcut-fields">{([ ["Next wallpaper", "next"], ["Previous wallpaper", "previous"], ["Pause or resume", "pause"], ["Favorite the wallpaper under the pointer", "favorite"] ] as const).map(([label, key]) => <div className="shortcut-field" key={key}><span id={`shortcut-${key}`}>{label}</span><div className="shortcut-actions"><button type="button" className="shortcut-record" disabled={busy} aria-labelledby={`shortcut-${key} shortcut-value-${key}`} aria-pressed={recording === key} onClick={() => { setRecording(key); setCaptureHint(""); }} onBlur={() => { setRecording(null); setCaptureHint(""); }} onKeyDown={e => {
       if (recording !== key) return;
       if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) return;
       e.preventDefault(); e.stopPropagation();

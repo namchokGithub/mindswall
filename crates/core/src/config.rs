@@ -146,6 +146,8 @@ pub struct Hotkeys {
     pub next: String,
     pub previous: String,
     pub pause: String,
+    /// Add the wallpaper under the mouse pointer to favorites, or remove it.
+    pub favorite: String,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Config {
@@ -222,6 +224,7 @@ impl Config {
             &self.hotkeys.next,
             &self.hotkeys.previous,
             &self.hotkeys.pause,
+            &self.hotkeys.favorite,
         ] {
             if key.len() > 80
                 || (!key.trim().is_empty() && !shortcuts.insert(key.trim().to_lowercase()))
