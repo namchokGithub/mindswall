@@ -80,6 +80,7 @@ impl History {
         monitor: Option<String>,
         combined: Vec<PathBuf>,
     ) -> io::Result<()> {
+        crate::stats::wallpaper_shown(path, monitor.as_deref(), &combined);
         let file = Self::default_path()?;
         let parent = file
             .parent()

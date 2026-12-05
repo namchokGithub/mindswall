@@ -11,7 +11,8 @@ and needs no administrator rights.
   avoids repeats until every image has been shown.
 - Per-monitor slideshows or solid colours, and combined wallpapers that fill
   the screen with several images.
-- Gallery, history, filters, and exclusions; folders are watched for changes.
+- Gallery, history, statistics, filters, and exclusions; folders are watched
+  for changes.
 - Profiles, a simple image editor, keyboard shortcuts, and a tray icon.
 - Pauses instead of overwriting when you change the wallpaper in Windows.
 - A CLI for scanning, setting wallpapers, and controlling the slideshow.

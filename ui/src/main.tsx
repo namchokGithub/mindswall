@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import {
   ArrowLeft,
   ArrowRight,
+  ChartColumn,
   ChevronRight,
   FolderOpen,
   History,
@@ -41,6 +42,7 @@ import { SnackbarProvider, useSnackbar } from "./Snackbar";
 import { FitModeSelect, IntervalSelect } from "./SettingControls";
 import { LoadingBlock, Spinner } from "./Spinner";
 import { StorageSettings } from "./Storage";
+import { StatisticsPage } from "./Statistics";
 import "./style.css";
 
 type Folder = { path: string; enabled: boolean; recursive: boolean };
@@ -54,6 +56,7 @@ type Config = {
   interval_seconds: number;
   shuffle: boolean;
   mix_folders: boolean;
+  record_statistics: boolean;
   profiles: { name: string }[];
   active_profile: string | null;
   hotkeys: { next: string; previous: string; pause: string };
@@ -64,6 +67,7 @@ type Page =
   | "gallery"
   | "monitors"
   | "history"
+  | "statistics"
   | "profiles"
   | "editor"
   | "settings"
@@ -370,6 +374,7 @@ function App() {
     { id: "folders", label: "Folders", icon: FolderOpen },
     { id: "gallery", label: "Gallery", icon: Image },
     { id: "history", label: "History", icon: History },
+    { id: "statistics", label: "Statistics", icon: ChartColumn },
     { id: "profiles", label: "Profiles", icon: Layers },
     { id: "editor", label: "Editor", icon: Paintbrush },
     { id: "settings", label: "Settings", icon: Settings },
@@ -456,6 +461,8 @@ function App() {
                         ? "A collection of moments."
                         : page === "history"
                           ? "Take another look."
+                          : page === "statistics"
+                            ? "Your wallpaper story."
                           : page === "monitors"
                             ? "Your screens."
                             : page === "about"
@@ -471,6 +478,8 @@ function App() {
                         ? "Find a favorite for your desktop."
                         : page === "history"
                           ? "Revisit wallpapers you have enjoyed."
+                          : page === "statistics"
+                            ? "See how your desktop has changed over time."
                           : page === "monitors"
                             ? "Give each display its own view."
                             : page === "about"
@@ -854,6 +863,16 @@ function App() {
                 )}
                 {page === "history" && (
                   <HistoryPage names={config.monitor_names} />
+                )}
+                {page === "statistics" && (
+                  <StatisticsPage
+                    enabled={config.record_statistics}
+                    names={config.monitor_names}
+                    busy={busy}
+                    setEnabled={(record_statistics) =>
+                      save({ ...config, record_statistics })
+                    }
+                  />
                 )}
                 {page === "monitors" && (
                   <MonitorsPage

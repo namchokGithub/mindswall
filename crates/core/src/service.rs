@@ -549,6 +549,7 @@ pub fn run_slideshow_with(
         }
     }
     save_cycles(&playback, &monitors);
+    crate::stats::keep_only(&collection(&playback, &monitors));
     on_change(&snapshot(&playback, &collages, &monitors), Change::Playback);
     println!("Slideshow running. Press Ctrl+C to stop.");
 
@@ -607,6 +608,16 @@ pub fn run_slideshow_with(
                     continue;
                 }
                 let notify_change = !matches!(command, Control::Status);
+                // Wallpapers shown by these commands count as the user's own
+                // changes in the statistics.
+                let _manual = crate::stats::manual_scope(matches!(
+                    command,
+                    Control::Next
+                        | Control::Previous
+                        | Control::Set(_)
+                        | Control::NextMonitor(_)
+                        | Control::PreviousMonitor(_)
+                ));
                 let mut reloaded = None;
                 let status = if matches!(command, Control::Status) {
                     Some(snapshot(&playback, &collages, &monitors))
@@ -680,6 +691,10 @@ pub fn run_slideshow_with(
                             commit_mb = commit_mb(),
                             "settings reloaded"
                         );
+                        if playback.show.is_none() {
+                            crate::stats::wallpaper_hidden(Some(crate::stats::MAIN));
+                        }
+                        crate::stats::keep_only(&collection(&playback, &monitors));
                         reloaded = Some(new_config);
                         Ok(if playback.show.is_none() {
                             "No enabled folders; using Windows default wallpaper"
@@ -827,6 +842,7 @@ pub fn run_slideshow_with(
                     tracing::info!(%wallpaper, "wallpaper changed outside MindsWall; slideshow paused");
                     playback.timer.pause(now);
                     playback.paused_reason = Some(PAUSED_FOR_WINDOWS.to_owned());
+                    crate::stats::wallpaper_hidden(None);
                     changed = true;
                 } else if playback.timer.is_due(now)
                     && let Some(show) = playback.show.as_mut()

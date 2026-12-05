@@ -16,6 +16,7 @@ pub mod scheduler;
 pub mod service;
 pub mod slideshow;
 pub mod solid;
+pub mod stats;
 pub mod utilities;
 pub mod wallpaper;
 use std::path::PathBuf;

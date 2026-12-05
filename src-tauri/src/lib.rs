@@ -624,7 +624,7 @@ fn apply_edited_inner(path: PathBuf) -> Result<(), String> {
     SystemWallpaper
         .set_wallpaper(&source)
         .map_err(|e| e.to_string())?;
-    mindswall_core::history::History::record(&source, None)
+    record_manual(&source, None)
         .map_err(|e| format!("Wallpaper changed, but history could not be saved: {e}"))
 }
 
@@ -765,8 +765,66 @@ async fn apply_image(state: tauri::State<'_, GalleryState>, path: PathBuf) -> Re
         SystemWallpaper
             .set_wallpaper(&path)
             .map_err(|e| e.to_string())?;
-        mindswall_core::history::History::record(&path, None)
+        record_manual(&path, None)
             .map_err(|e| format!("Wallpaper changed, but history could not be saved: {e}"))
+    })
+    .await
+}
+
+/// Record a wallpaper the user applied from the window, counted as a manual
+/// change in the statistics.
+fn record_manual(path: &std::path::Path, monitor: Option<String>) -> std::io::Result<()> {
+    let _manual = mindswall_core::stats::manual_scope(true);
+    mindswall_core::history::History::record(path, monitor)
+}
+
+/// Usage statistics for the last `days` days, or all time without `days`.
+#[tauri::command]
+async fn statistics(days: Option<u32>) -> Result<mindswall_core::stats::Report, String> {
+    blocking(move || Ok(mindswall_core::stats::report(days))).await
+}
+
+/// What the collection holds: sizes, formats, resolutions, and folders. Reads
+/// every image's header, so it can take a while for a large collection.
+#[tauri::command]
+async fn library_statistics() -> Result<mindswall_core::stats::Library, String> {
+    blocking(|| {
+        let config = get_config()?;
+        let mut images = config.images().map_err(|e| e.to_string())?;
+        for entry in &config.monitor_folders {
+            images.extend(
+                config
+                    .images_in(&entry.folders)
+                    .map_err(|e| e.to_string())?,
+            );
+        }
+        images.sort();
+        images.dedup();
+        let mut folders: Vec<PathBuf> = config
+            .folders
+            .iter()
+            .chain(
+                config
+                    .monitor_folders
+                    .iter()
+                    .flat_map(|entry| &entry.folders),
+            )
+            .filter(|folder| folder.enabled)
+            .map(|folder| folder.path.clone())
+            .collect();
+        folders.sort();
+        folders.dedup();
+        Ok(mindswall_core::stats::library(&images, &folders))
+    })
+    .await
+}
+
+/// Delete every statistic and start counting again.
+#[tauri::command]
+async fn reset_statistics() -> Result<(), String> {
+    blocking(|| {
+        mindswall_core::stats::reset();
+        Ok(())
     })
     .await
 }
@@ -818,7 +876,7 @@ fn reapply_history_inner(path: PathBuf, monitor: Option<String>) -> Result<(), S
             .set_wallpaper(&path)
             .map_err(|e| e.to_string())?;
     }
-    mindswall_core::history::History::record(&path, monitor)
+    record_manual(&path, monitor)
         .map_err(|e| format!("Wallpaper changed, but history could not be saved: {e}"))
 }
 
@@ -855,7 +913,7 @@ async fn set_monitor_image(
             return Err("Choose the image for this monitor first".into());
         }
         mindswall_core::wallpaper::set_monitor_wallpaper(&monitor, &path)?;
-        mindswall_core::history::History::record(&path, Some(monitor))
+        record_manual(&path, Some(monitor))
             .map_err(|e| format!("Wallpaper changed, but history could not be saved: {e}"))
     })
     .await
@@ -961,6 +1019,7 @@ fn save_config_inner(config: Config) -> Result<String, String> {
     config
         .save(&Config::default_path().map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
+    mindswall_core::stats::set_enabled(config.record_statistics);
     if ipc::send(Command::Status).is_ok() {
         let result = ipc::send(Command::Reload)
             .map_err(|e| format!("Settings saved, but the slideshow could not reload: {e}"))?;
@@ -1359,6 +1418,7 @@ fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
             // Combined wallpapers prepare their Overview preview while the
             // window is open.
             mindswall_core::utilities::set_previews_wanted(true);
+            mindswall_core::stats::window_open(true);
             let _ = window.set_focus();
             Ok(())
         }
@@ -1457,6 +1517,9 @@ pub fn run() {
             duplicate_count,
             recheck_duplicates,
             clear_cache,
+            statistics,
+            library_statistics,
+            reset_statistics,
             profile_status,
             delete_profile,
             export_backup,
@@ -1470,6 +1533,10 @@ pub fn run() {
             hotkey_error
         ])
         .setup(|app| {
+            // Count this launch and running time from now on.
+            mindswall_core::stats::start(
+                get_config().map_or(true, |config| config.record_statistics),
+            );
             let menu = tray_menu(app.handle())?;
             let mut tray = TrayIconBuilder::with_id("main")
                 .menu(&menu)
@@ -1572,6 +1639,7 @@ pub fn run() {
             } => {
                 mindswall_core::utilities::log_memory("window closed");
                 mindswall_core::utilities::set_previews_wanted(false);
+                mindswall_core::stats::window_open(false);
                 // The Gallery's image list is read again when it opens.
                 if let Ok(mut images) = app.state::<GalleryState>().0.lock() {
                     *images = Vec::new();
@@ -1579,6 +1647,8 @@ pub fn run() {
                 std::thread::spawn(mindswall_core::cache::trim_all);
                 mindswall_core::utilities::trim_memory_soon();
             }
+            // Quitting from the tray: keep the statistics of the last minutes.
+            tauri::RunEvent::Exit => mindswall_core::stats::save(),
             _ => {}
         });
 }

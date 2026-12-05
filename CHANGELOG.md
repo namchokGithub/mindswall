@@ -7,6 +7,16 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Statistics** page (Wallpaper Insights): running time (window and tray),
+  wallpaper changes (automatic and manual) per day or month, unique, most, and
+  longest displayed wallpapers, per-monitor totals, sessions and launches,
+  what the library holds (formats, resolutions, orientations, size, largest
+  image, never displayed images, most used folders), and combined wallpapers
+  by layout with their average time. Statistics stay on this computer in
+  `data\stats.json`; they can be turned off or reset.
+
 ## [1.1.0] - 2026-12-01
 
 ### Added

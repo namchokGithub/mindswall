@@ -887,6 +887,7 @@ impl Collages {
                     commit_mb = crate::utilities::commit_mb(),
                     "combined wallpaper prepared"
                 );
+                crate::stats::combined_made(layout, elapsed_ms(started));
                 file
             }
             Err(error) => {

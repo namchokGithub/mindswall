@@ -106,6 +106,45 @@ entry shows the file name and only its last folder (for example
 more than one display, each entry names its display, and a filter shows one
 display.
 
+## Statistics
+
+<!-- Screenshot: images/statistics.png (see docs/images/README.md) -->
+
+**Statistics** shows, for the last 7 days, the last 30 days, or all time:
+
+- **Total runtime**, split into time with the window open and time in the
+  tray, and **Wallpaper changes**, split into automatic changes (the timer)
+  and manual ones (Next, Previous, the tray, shortcuts, the Gallery, History,
+  or Choose image). **Wallpaper activity** charts the changes per day, or per
+  month for all time.
+- For all time: **Unique wallpapers**, the most and the longest displayed
+  wallpapers (images in a combined wallpaper count too), changes and display
+  time per monitor, the current and longest session, launches, and when
+  counting began.
+- **Library**: images, folders, and their size, the share of each format,
+  resolution (Full HD, QHD, 4K or more) and orientation, the largest image,
+  how many images were never displayed, and the folders whose images were
+  displayed most. Each image's header is read for this, so the first visit
+  can take a moment with a large collection.
+- **Combined wallpapers**: how many were made, how often each layout was
+  used and how long it took on average, and the size of their cache.
+
+Running time is counted about once a minute; time while the computer sleeps
+is not counted. An image counts as displayed while it is the wallpaper, also
+while the slideshow is paused, until another image replaces it or the
+wallpaper is changed outside MindsWall. Showing the same image again, for
+example after saving settings, is not a change. Images that are no longer in
+the collection are forgotten at the next full scan (start, saving settings,
+or **Rescan collection**), so turning a folder off forgets its images'
+statistics.
+
+Statistics stay on this computer in `data\stats.json`, written at most every
+five minutes and when you quit from the tray, so a crash or shutdown may lose
+the last few minutes. Paths are shown with only their last folder. **Record
+statistics** turns recording off (what was recorded stays), and **Reset
+statistics** deletes everything. Only the desktop app records statistics;
+the CLI does not. This setting is not part of profiles.
+
 ## Combined wallpapers
 
 <!-- Screenshot: images/combined.png (see docs/images/README.md) -->
