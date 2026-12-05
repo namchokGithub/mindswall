@@ -115,6 +115,47 @@ mod tests {
         assert_eq!(tray_intervals(120)[..2], [120, 60]);
     }
     #[test]
+    fn the_flyout_sits_by_the_taskbar_inside_the_work_area() {
+        let screen = (0.0, 0.0, 1920.0, 1080.0);
+        let size = (340.0, 580.0);
+        // Taskbar at the bottom, icon near the right edge.
+        let icon = (1800.0, 1050.0, 1824.0, 1074.0);
+        let work = (0.0, 0.0, 1920.0, 1032.0);
+        assert_eq!(
+            flyout_position(icon, screen, work, size, 12.0),
+            (1568.0, 440.0)
+        );
+        // Icon in the middle: centered above it.
+        let icon = (948.0, 1050.0, 972.0, 1074.0);
+        assert_eq!(
+            flyout_position(icon, screen, work, size, 12.0),
+            (790.0, 440.0)
+        );
+        // Taskbar at the top.
+        let work = (0.0, 48.0, 1920.0, 1080.0);
+        let icon = (1800.0, 12.0, 1824.0, 36.0);
+        assert_eq!(
+            flyout_position(icon, screen, work, size, 12.0),
+            (1568.0, 60.0)
+        );
+        // Taskbar on the left, on a second monitor to the right.
+        let screen = (1920.0, 0.0, 3840.0, 1080.0);
+        let work = (1968.0, 0.0, 3840.0, 1080.0);
+        let icon = (1932.0, 1000.0, 1956.0, 1024.0);
+        assert_eq!(
+            flyout_position(icon, screen, work, size, 12.0),
+            (1980.0, 488.0)
+        );
+        // A hidden taskbar at the bottom.
+        let screen = (0.0, 0.0, 1920.0, 1080.0);
+        let icon = (1800.0, 1050.0, 1824.0, 1074.0);
+        assert_eq!(
+            flyout_position(icon, screen, screen, size, 12.0),
+            (1568.0, 488.0)
+        );
+    }
+
+    #[test]
     fn rejects_invalid_and_equivalent_shortcuts() {
         let mut hotkeys = mindswall_core::config::Hotkeys {
             next: "Ctrl+Alt+Right".into(),
@@ -1345,6 +1386,8 @@ struct OverviewStatus {
     monitors: Vec<ipc::MonitorPlayback>,
     /// Why the slideshow paused itself, such as a wallpaper chosen in Windows.
     paused_reason: Option<String>,
+    /// Seconds until the next change, while the slideshow runs.
+    next_change_secs: Option<u64>,
 }
 
 #[tauri::command]
@@ -1367,6 +1410,7 @@ fn overview_status_inner() -> Result<OverviewStatus, String> {
             display: status.display,
             monitors: status.monitors,
             paused_reason: status.paused_reason,
+            next_change_secs: status.next_change_secs,
         })
     } else {
         let (state, path) = response
@@ -1382,6 +1426,7 @@ fn overview_status_inner() -> Result<OverviewStatus, String> {
             display: None,
             monitors: Vec::new(),
             paused_reason: None,
+            next_change_secs: None,
         })
     }
 }
@@ -1603,6 +1648,239 @@ fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
+/// The tray flyout's size in logical pixels.
+const FLYOUT_SIZE: (f64, f64) = (340.0, 580.0);
+/// Space between the flyout and the taskbar or the screen edge.
+const FLYOUT_MARGIN: f64 = 12.0;
+/// A hidden flyout is destroyed after this long, to give its memory back.
+const FLYOUT_KEEP: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// When the flyout was last hidden, and a count of hides so a delayed
+/// destroy can tell whether the flyout was shown again in between.
+#[derive(Default)]
+struct FlyoutState {
+    hidden_at: Mutex<Option<std::time::Instant>>,
+    hides: std::sync::atomic::AtomicU64,
+}
+
+/// A rectangle in physical pixels: left, top, right, bottom.
+type Edges = (f64, f64, f64, f64);
+
+/// Where the flyout goes, in physical pixels: next to the taskbar beside the
+/// tray icon, inside the work area. `icon` is the tray icon's rectangle,
+/// `screen` the monitor's, and `work` the monitor's work area.
+fn flyout_position(
+    icon: Edges,
+    screen: Edges,
+    work: Edges,
+    size: (f64, f64),
+    margin: f64,
+) -> (f64, f64) {
+    let (width, height) = size;
+    let clamp = |value: f64, low: f64, high: f64| value.max(low).min(high.max(low));
+    let center = ((icon.0 + icon.2) / 2.0, (icon.1 + icon.3) / 2.0);
+    let along_x = clamp(
+        center.0 - width / 2.0,
+        work.0 + margin,
+        work.2 - width - margin,
+    );
+    let along_y = clamp(
+        center.1 - height / 2.0,
+        work.1 + margin,
+        work.3 - height - margin,
+    );
+    if work.1 > screen.1 {
+        // Taskbar at the top.
+        (along_x, work.1 + margin)
+    } else if work.0 > screen.0 {
+        // Taskbar on the left.
+        (work.0 + margin, along_y)
+    } else if work.2 < screen.2 {
+        // Taskbar on the right.
+        (work.2 - width - margin, along_y)
+    } else if work.3 < screen.3 || center.1 > (screen.1 + screen.3) / 2.0 {
+        // Taskbar at the bottom, or hidden at the bottom.
+        (along_x, work.3 - height - margin)
+    } else {
+        (along_x, work.1 + margin)
+    }
+}
+
+/// Show the tray flyout next to the tray icon at `icon`, or hide it when it
+/// is open. A click that closed the flyout by taking its focus does not open
+/// it again.
+fn toggle_flyout(app: &tauri::AppHandle, icon: tauri::Rect) {
+    let state = app.state::<FlyoutState>();
+    if let Some(window) = app.get_webview_window("flyout")
+        && window.is_visible().unwrap_or(false)
+    {
+        hide_flyout_window(app, &window);
+        return;
+    }
+    if state
+        .hidden_at
+        .lock()
+        .ok()
+        .and_then(|hidden| *hidden)
+        .is_some_and(|hidden| hidden.elapsed() < std::time::Duration::from_millis(300))
+    {
+        return;
+    }
+    let app = app.clone();
+    // Creating a window from an event handler can deadlock on Windows.
+    std::thread::spawn(move || {
+        if let Err(error) = show_flyout(&app, icon) {
+            eprintln!("Could not open the tray flyout: {error}");
+        }
+    });
+}
+
+fn show_flyout(app: &tauri::AppHandle, icon: tauri::Rect) -> tauri::Result<()> {
+    let window = match app.get_webview_window("flyout") {
+        Some(window) => window,
+        None => {
+            let mut builder = tauri::WebviewWindowBuilder::new(
+                app,
+                "flyout",
+                tauri::WebviewUrl::App("index.html?view=flyout".into()),
+            )
+            .title("MindsWall")
+            .inner_size(FLYOUT_SIZE.0, FLYOUT_SIZE.1)
+            .decorations(false)
+            .transparent(true)
+            // Windows 11 rounds the corners of an undecorated window with a
+            // shadow.
+            .shadow(true)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .visible(false)
+            .effects(
+                tauri::window::EffectsBuilder::new()
+                    .effect(tauri::window::Effect::Acrylic)
+                    .build(),
+            );
+            // The same WebView profile as the main window, so both share one
+            // browser process.
+            if let Some(dir) = mindswall_core::paths::webview_dir() {
+                builder = builder.data_directory(dir);
+            }
+            let window = builder.build()?;
+            let handle = app.clone();
+            let flyout = window.clone();
+            window.on_window_event(move |event| {
+                if let tauri::WindowEvent::Focused(false) = event {
+                    hide_flyout_window(&handle, &flyout);
+                }
+            });
+            window
+        }
+    };
+    let position = icon.position.to_physical::<f64>(1.0);
+    let size = icon.size.to_physical::<f64>(1.0);
+    let icon = (
+        position.x,
+        position.y,
+        position.x + size.width,
+        position.y + size.height,
+    );
+    let monitor = app
+        .monitor_from_point((icon.0 + icon.2) / 2.0, (icon.1 + icon.3) / 2.0)
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten());
+    if let Some(monitor) = monitor {
+        let scale = monitor.scale_factor();
+        let (screen_at, screen_size) = (monitor.position(), monitor.size());
+        let screen = (
+            f64::from(screen_at.x),
+            f64::from(screen_at.y),
+            f64::from(screen_at.x) + f64::from(screen_size.width),
+            f64::from(screen_at.y) + f64::from(screen_size.height),
+        );
+        let work = monitor.work_area();
+        let work = (
+            f64::from(work.position.x),
+            f64::from(work.position.y),
+            f64::from(work.position.x) + f64::from(work.size.width),
+            f64::from(work.position.y) + f64::from(work.size.height),
+        );
+        let size = (FLYOUT_SIZE.0 * scale, FLYOUT_SIZE.1 * scale);
+        let (x, y) = flyout_position(icon, screen, work, size, FLYOUT_MARGIN * scale);
+        window.set_size(tauri::PhysicalSize::new(
+            size.0.round() as u32,
+            size.1.round() as u32,
+        ))?;
+        window.set_position(tauri::PhysicalPosition::new(
+            x.round() as i32,
+            y.round() as i32,
+        ))?;
+    }
+    // A count change cancels the pending destroy of a hidden flyout.
+    app.state::<FlyoutState>()
+        .hides
+        .fetch_add(1, Ordering::Relaxed);
+    let _ = window.emit("flyout-shown", ());
+    window.show()?;
+    window.set_focus()?;
+    Ok(())
+}
+
+/// Hide the flyout, and destroy it when it stays hidden for [`FLYOUT_KEEP`].
+fn hide_flyout_window(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
+    if !window.is_visible().unwrap_or(false) {
+        return;
+    }
+    let _ = window.hide();
+    let state = app.state::<FlyoutState>();
+    if let Ok(mut hidden) = state.hidden_at.lock() {
+        *hidden = Some(std::time::Instant::now());
+    }
+    let hides = state.hides.fetch_add(1, Ordering::Relaxed) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(FLYOUT_KEEP);
+        if app.state::<FlyoutState>().hides.load(Ordering::Relaxed) == hides
+            && let Some(window) = app.get_webview_window("flyout")
+            && !window.is_visible().unwrap_or(true)
+        {
+            let _ = window.destroy();
+            mindswall_core::utilities::trim_memory_soon();
+        }
+    });
+}
+
+/// Close the tray flyout, for Escape.
+#[tauri::command]
+fn hide_flyout(app: tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("flyout") {
+        hide_flyout_window(&app, &window);
+    }
+}
+
+/// The page to show when the main window opens, set by the flyout.
+static PENDING_PAGE: Mutex<Option<String>> = Mutex::new(None);
+
+/// Open the main window on `page`, from the tray flyout.
+#[tauri::command]
+fn open_main_page(app: tauri::AppHandle, page: String) {
+    hide_flyout(app.clone());
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.emit("navigate", page);
+    } else if let Ok(mut pending) = PENDING_PAGE.lock() {
+        *pending = Some(page);
+    }
+    show_main_window(&app);
+}
+
+/// The page the main window should open on, once.
+#[tauri::command]
+fn take_pending_page() -> Option<String> {
+    PENDING_PAGE.lock().ok().and_then(|mut page| page.take())
+}
+
 /// Launched by "Start with Windows": stay in the tray without a window.
 const HIDDEN_ARG: &str = "--hidden";
 
@@ -1712,6 +1990,7 @@ pub fn run() {
         .manage(ServiceState::default())
         .manage(GalleryState::default())
         .manage(HotkeyState::default())
+        .manage(FlyoutState::default())
         .invoke_handler(tauri::generate_handler![
             get_config,
             config_warning,
@@ -1760,6 +2039,9 @@ pub fn run() {
             favorite_thumbnail,
             library_statistics,
             reset_statistics,
+            hide_flyout,
+            open_main_page,
+            take_pending_page,
             profile_status,
             delete_profile,
             export_backup,
@@ -1781,6 +2063,19 @@ pub fn run() {
             let mut tray = TrayIconBuilder::with_id("main")
                 .menu(&menu)
                 .tooltip("MindsWall")
+                // Left click opens the flyout; right click the menu.
+                .show_menu_on_left_click(false)
+                .on_tray_icon_event(|tray, event| {
+                    if let tauri::tray::TrayIconEvent::Click {
+                        rect,
+                        button: tauri::tray::MouseButton::Left,
+                        button_state: tauri::tray::MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        toggle_flyout(tray.app_handle(), rect);
+                    }
+                })
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "open" => show_main_window(app),
                     "favorite" => {
@@ -1878,9 +2173,10 @@ pub fn run() {
             // The window's WebView is gone; give its memory back to Windows
             // while the app waits in the tray.
             tauri::RunEvent::WindowEvent {
+                label,
                 event: tauri::WindowEvent::Destroyed,
                 ..
-            } => {
+            } if label == "main" => {
                 mindswall_core::utilities::log_memory("window closed");
                 mindswall_core::utilities::set_previews_wanted(false);
                 mindswall_core::stats::window_open(false);

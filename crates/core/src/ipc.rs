@@ -46,6 +46,9 @@ pub struct PlaybackStatus {
     /// Why the slideshow paused itself, when it did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paused_reason: Option<String>,
+    /// Seconds until the next change, while the slideshow runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_change_secs: Option<u64>,
 }
 
 /// The slideshow of one monitor with its own folders.

@@ -17,6 +17,7 @@ fn legacy_and_structured_status_are_compatible() {
             display: None,
             monitors: Vec::new(),
             paused_reason: None,
+            next_change_secs: None,
         }),
     };
     let json = serde_json::to_string(&response).unwrap();
@@ -66,6 +67,7 @@ fn per_monitor_commands_and_status_round_trip() {
     let paused = PlaybackStatus {
         state: "paused".into(),
         paused_reason: Some("changed in Windows".into()),
+        next_change_secs: None,
         ..parsed
     };
     let parsed: PlaybackStatus =

@@ -10,6 +10,7 @@ with the Markdown line given below once the file is here.
 | --- | --- | --- | --- |
 | `overview.png` | **Overview** with the slideshow playing: the current wallpaper card, the player, and Quick settings | `README.md` (top), `user-guide.md` (Overview) | see below |
 | `window-tray.png` | The tray menu open next to the taskbar (Open MindsWall, Previous, Next, Pause, Resume, Favorite current wallpaper, Change picture every, Profiles, Quit) | `user-guide.md` (Window and tray) | `![The MindsWall tray menu](images/window-tray.png)` |
+| `tray-flyout.png` | The tray flyout open above the tray icon, over a colorful desktop so the acrylic shows | `user-guide.md` (Window and tray) | `![The MindsWall tray flyout](images/tray-flyout.png)` |
 | `folders.png` | **Folders** with two or three folders, one disabled | `user-guide.md` (Folders) | `![Folders with enabled and disabled folders](images/folders.png)` |
 | `gallery.png` | **Gallery** in the large grid | `user-guide.md` (Gallery and History) | `![The Gallery grid](images/gallery.png)` |
 | `favorites.png` | **Favorites** with a few single images and one combined wallpaper | `user-guide.md` (Favorites) | `![Favorite wallpapers](images/favorites.png)` |

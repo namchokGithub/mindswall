@@ -45,6 +45,7 @@ import { LoadingBlock, Spinner } from "./Spinner";
 import { StorageSettings } from "./Storage";
 import { StatisticsPage } from "./Statistics";
 import { FavoritesPage } from "./Favorites";
+import { Flyout } from "./Flyout";
 import "./style.css";
 
 type Folder = { path: string; enabled: boolean; recursive: boolean };
@@ -75,6 +76,19 @@ type Page =
   | "editor"
   | "settings"
   | "about";
+const PAGES: Page[] = [
+  "overview",
+  "folders",
+  "gallery",
+  "monitors",
+  "history",
+  "favorites",
+  "statistics",
+  "profiles",
+  "editor",
+  "settings",
+  "about",
+];
 type OverviewStatus = {
   state: string;
   current: string | null;
@@ -377,6 +391,31 @@ function App() {
     navigate(next);
     setPage(next);
   }
+  // The tray flyout opens a page: once when it opened this window, then by
+  // an event while the window is open.
+  const navigateRef = useRef(navigatePage);
+  navigateRef.current = navigatePage;
+  useEffect(() => {
+    const go = (next: unknown) => {
+      if (typeof next === "string" && PAGES.includes(next as Page))
+        navigateRef.current(next as Page);
+    };
+    invoke<string | null>("take_pending_page")
+      .then(go)
+      .catch(() => {});
+    let active = true;
+    let dispose: (() => void) | undefined;
+    listen<string>("navigate", (event) => go(event.payload))
+      .then((unlisten) => {
+        if (active) dispose = unlisten;
+        else unlisten();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      dispose?.();
+    };
+  }, []);
   const running = status === "running";
   const filtersActive =
     config &&
@@ -1354,10 +1393,18 @@ function UtilitySettings({
   );
 }
 
+// The tray flyout loads the same page with `?view=flyout`.
+const isFlyout =
+  new URLSearchParams(window.location.search).get("view") === "flyout";
+
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <SnackbarProvider>
-      <App />
-    </SnackbarProvider>
+    {isFlyout ? (
+      <Flyout />
+    ) : (
+      <SnackbarProvider>
+        <App />
+      </SnackbarProvider>
+    )}
   </React.StrictMode>,
 );

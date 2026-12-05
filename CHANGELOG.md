@@ -9,6 +9,11 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ### Added
 
+- A left click on the tray icon opens a flyout over the taskbar with the
+  current wallpaper, time to the next change, favorite, Previous, Pause, Next,
+  Shuffle, fit mode, Combine, the change interval, and links to Statistics,
+  Settings, and the window. It uses the app's theme over Windows acrylic and
+  closes on Escape or a click outside; a right click still opens the menu.
 - **Statistics** page (Wallpaper Insights): running time (window and tray),
   wallpaper changes (automatic and manual) per day or month, unique, most, and
   longest displayed wallpapers, per-monitor totals, sessions and launches,

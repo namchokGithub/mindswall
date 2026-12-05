@@ -16,7 +16,20 @@ double-click them to maximize or restore. The sidebar and the top line stay in
 place while the page scrolls.
 
 Closing the window releases its WebView to save memory while the app keeps
-running in the system tray; use the tray menu to open the window again, move
+running in the system tray.
+
+A left click on the tray icon opens a small panel above it (beside the
+taskbar wherever it is, inside the screen): the current wallpaper and the
+time to the next change, a heart to add it to favorites, **Previous**,
+**Pause** or **Resume**, **Next**, **Shuffle**, the fit mode (select it to
+choose another), **Combine**, and a slider for how often the picture changes.
+The gear opens **Settings**, and **Statistics** and **Open MindsWall** open
+the window. It follows the Light/Dark theme over a blurred, see-through
+background (Windows acrylic), and closes with Escape, a click outside, or
+another click on the icon. When it stays closed for a minute, its WebView is
+released to save memory, so the next click opens it a moment slower.
+
+A right click opens the tray menu; use it to open the window again, move
 to the next or previous image, pause, add the current wallpaper to favorites, change how often the picture changes
 (**Change picture every**), switch profiles, or quit. While the window is minimized, the app stops polling the
 slideshow status.

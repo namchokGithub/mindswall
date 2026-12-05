@@ -114,6 +114,11 @@ fn snapshot(playback: &Playback, collages: &Collages, monitors: &MonitorShows) -
             .is_paused()
             .then(|| playback.paused_reason.clone())
             .flatten(),
+        next_change_secs: playback
+            .show
+            .as_ref()
+            .and_then(|_| playback.timer.wait(Instant::now()))
+            .map(|wait| wait.as_secs()),
     }
 }
 
