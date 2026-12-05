@@ -30,7 +30,6 @@ try {
     replace(file, new RegExp(`("": \\{\\r?\\n      "name": "[^"]+",\\r?\\n      "version": ")${semver}(")`, 'g'), `$1${version}$2`);
   }
   replace('ui/src/main.tsx', new RegExp(`(footer-version">VERSION )${semver}(<)`, 'g'), `$1${version}$2`);
-  replace('README.md', new RegExp(`(Version )${semver}( is in development)`, 'g'), `$1${version}$2`);
   for (const [file, contents] of changes) fs.writeFileSync(file, contents);
   console.log(`Updated MindsWall to ${version}.`);
 } catch (error) {

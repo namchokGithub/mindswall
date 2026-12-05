@@ -146,6 +146,8 @@ pub struct Hotkeys {
     pub next: String,
     pub previous: String,
     pub pause: String,
+    /// Add the wallpaper under the mouse pointer to favorites, or remove it.
+    pub favorite: String,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Config {
@@ -185,6 +187,12 @@ pub struct Config {
     pub theme: Theme,
     #[serde(default)]
     pub collage: CollageSettings,
+    /// Record usage statistics on this computer. Not part of profiles.
+    #[serde(default = "record_statistics_default")]
+    pub record_statistics: bool,
+}
+fn record_statistics_default() -> bool {
+    true
 }
 impl Default for Config {
     fn default() -> Self {
@@ -205,6 +213,7 @@ impl Default for Config {
             monitor_colors: Vec::new(),
             theme: Theme::System,
             collage: CollageSettings::default(),
+            record_statistics: true,
         }
     }
 }
@@ -215,6 +224,7 @@ impl Config {
             &self.hotkeys.next,
             &self.hotkeys.previous,
             &self.hotkeys.pause,
+            &self.hotkeys.favorite,
         ] {
             if key.len() > 80
                 || (!key.trim().is_empty() && !shortcuts.insert(key.trim().to_lowercase()))

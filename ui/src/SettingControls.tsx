@@ -1,9 +1,9 @@
 import { Select } from "./Select";
 
-const INTERVALS = [60, 300, 600, 900, 1800, 3600, 21600, 43200, 86400];
-const FIT_MODES = ["fill", "fit", "stretch", "center", "tile", "span"];
+export const INTERVALS = [60, 300, 600, 900, 1800, 3600, 21600, 43200, 86400];
+export const FIT_MODES = ["fill", "fit", "stretch", "center", "tile", "span"];
 
-function formatInterval(seconds: number): string {
+export function formatInterval(seconds: number): string {
   if (seconds % 3600 === 0) {
     const hours = seconds / 3600;
     return `${hours} ${hours === 1 ? "hour" : "hours"}`;

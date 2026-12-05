@@ -50,3 +50,33 @@ per-user control pipe.
 
 A portable build keeps its settings next to the programs instead; see
 [installing.md](installing.md#3b-use-the-portable-zip).
+
+## Collage report
+
+`collage-report` simulates the slideshow on the sizes of the images in the
+enabled folders of your settings and describes the combined wallpapers it
+would make, to compare layouts and settings. It reads only image headers;
+nothing is drawn, shown, or changed, and it works without Windows.
+
+```powershell
+mindswall collage-report
+mindswall collage-report --layout adaptive --runs 2000
+mindswall collage-report --layout grid --size 2560x1440 --seed 7
+```
+
+- `--layout`: `auto`, `justified`, `grid`, `adaptive`, or `row`; the
+  configured layout by default (even when combining is turned off).
+- `--runs`: wallpaper changes to simulate (1000 by default).
+- `--size`: the monitor as `WIDTHxHEIGHT`; the primary monitor by default, or
+  1920x1080 when it cannot be read.
+- `--seed`: the shuffle; the same seed and images give the same report, so
+  runs before and after a change can be compared.
+
+The report shows how many wallpapers were shown alone or combined, the
+layouts used, images per wallpaper, how much larger the largest cell is than
+the smallest, how often one large image sits with smaller ones, where the
+first image and the largest cell are (left, middle, or right third), the
+largest crop per wallpaper, how much of the monitor is covered, and the most
+common arrangements, written as nested splits: `V(a,b)` side by side,
+`H(a,b)` one above the other, `L` one image. From source, build it with
+`--release`; the Adaptive Mosaic is slow in a debug build.

@@ -84,6 +84,7 @@ fn parse_hotkeys(
         (&hotkeys.next, "next"),
         (&hotkeys.previous, "previous"),
         (&hotkeys.pause, "pause"),
+        (&hotkeys.favorite, "favorite"),
     ] {
         if value.trim().is_empty() {
             continue;
@@ -114,17 +115,147 @@ mod tests {
         assert_eq!(tray_intervals(120)[..2], [120, 60]);
     }
     #[test]
+    fn the_flyout_sits_by_the_taskbar_inside_the_work_area() {
+        let screen = (0.0, 0.0, 1920.0, 1080.0);
+        let size = (340.0, 580.0);
+        // Taskbar at the bottom, icon near the right edge.
+        let icon = (1800.0, 1050.0, 1824.0, 1074.0);
+        let work = (0.0, 0.0, 1920.0, 1032.0);
+        assert_eq!(
+            flyout_position(icon, screen, work, size, 12.0),
+            (1568.0, 440.0)
+        );
+        // Icon in the middle: centered above it.
+        let icon = (948.0, 1050.0, 972.0, 1074.0);
+        assert_eq!(
+            flyout_position(icon, screen, work, size, 12.0),
+            (790.0, 440.0)
+        );
+        // Taskbar at the top.
+        let work = (0.0, 48.0, 1920.0, 1080.0);
+        let icon = (1800.0, 12.0, 1824.0, 36.0);
+        assert_eq!(
+            flyout_position(icon, screen, work, size, 12.0),
+            (1568.0, 60.0)
+        );
+        // Taskbar on the left, on a second monitor to the right.
+        let screen = (1920.0, 0.0, 3840.0, 1080.0);
+        let work = (1968.0, 0.0, 3840.0, 1080.0);
+        let icon = (1932.0, 1000.0, 1956.0, 1024.0);
+        assert_eq!(
+            flyout_position(icon, screen, work, size, 12.0),
+            (1980.0, 488.0)
+        );
+        // A hidden taskbar at the bottom.
+        let screen = (0.0, 0.0, 1920.0, 1080.0);
+        let icon = (1800.0, 1050.0, 1824.0, 1074.0);
+        assert_eq!(
+            flyout_position(icon, screen, screen, size, 12.0),
+            (1568.0, 488.0)
+        );
+    }
+
+    #[test]
     fn rejects_invalid_and_equivalent_shortcuts() {
         let mut hotkeys = mindswall_core::config::Hotkeys {
             next: "Ctrl+Alt+Right".into(),
             previous: "Alt+Control+ArrowRight".into(),
             pause: String::new(),
+            favorite: String::new(),
         };
         assert!(parse_hotkeys(&hotkeys).is_err());
         hotkeys.previous = "invalid shortcut".into();
         assert!(parse_hotkeys(&hotkeys).is_err());
         hotkeys.previous = "Ctrl+Alt+Left".into();
         assert_eq!(parse_hotkeys(&hotkeys).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn stats_images_tracks_shown_and_largest_separately() {
+        let mut stats = StatsImages::default();
+        stats.shown = vec![PathBuf::from("a.jpg"), PathBuf::from("b.jpg")];
+        stats.largest = Some(PathBuf::from("big.png"));
+        assert!(stats.contains(std::path::Path::new("a.jpg")));
+        assert!(stats.contains(std::path::Path::new("big.png")));
+        assert!(!stats.contains(std::path::Path::new("other.jpg")));
+    }
+
+    #[test]
+    fn all_monitors_share_main_only_without_enabled_own_folders_or_colors() {
+        use mindswall_core::config::{Folder, MonitorColor, MonitorFolders};
+
+        let mut config = Config::default();
+        assert!(all_monitors_share_main(&config));
+
+        config.monitor_folders.push(MonitorFolders {
+            monitor: "M1".into(),
+            folders: vec![Folder {
+                path: PathBuf::from("a"),
+                enabled: false,
+                recursive: true,
+            }],
+        });
+        assert!(all_monitors_share_main(&config));
+
+        config.monitor_folders[0].folders[0].enabled = true;
+        assert!(!all_monitors_share_main(&config));
+
+        config.monitor_folders.clear();
+        config.monitor_colors.push(MonitorColor {
+            monitor: "M2".into(),
+            color: "#000000".into(),
+        });
+        assert!(!all_monitors_share_main(&config));
+    }
+
+    #[test]
+    fn favorite_paths_include_originals_and_saved_combined_wallpaper() {
+        let dir = PathBuf::from("data/favorites");
+        let single = mindswall_core::favorites::Favorite {
+            id: "1".into(),
+            path: PathBuf::from("wallpapers/a.jpg"),
+            combined: Vec::new(),
+            file: None,
+            added: 0,
+        };
+        assert!(favorite_contains_path(
+            &single,
+            Some(&dir),
+            std::path::Path::new("wallpapers/a.jpg")
+        ));
+        assert!(!favorite_contains_path(
+            &single,
+            Some(&dir),
+            std::path::Path::new("wallpapers/other.jpg")
+        ));
+
+        let combined = mindswall_core::favorites::Favorite {
+            id: "2".into(),
+            path: PathBuf::from("wallpapers/b.jpg"),
+            combined: vec![PathBuf::from("wallpapers/c.jpg")],
+            file: Some("saved.png".into()),
+            added: 0,
+        };
+        assert!(favorite_contains_path(
+            &combined,
+            Some(&dir),
+            std::path::Path::new("wallpapers/b.jpg")
+        ));
+        assert!(favorite_contains_path(
+            &combined,
+            Some(&dir),
+            std::path::Path::new("wallpapers/c.jpg")
+        ));
+        assert!(favorite_contains_path(
+            &combined,
+            Some(&dir),
+            &dir.join("saved.png")
+        ));
+        assert!(!favorite_contains_path(
+            &combined,
+            Some(&dir),
+            std::path::Path::new("wallpapers/other.jpg")
+        ));
     }
 
     #[test]
@@ -166,8 +297,9 @@ mod tests {
             next: "Ctrl+Alt+ArrowRight".into(),
             previous: "Ctrl+Shift+KeyA".into(),
             pause: "F12".into(),
+            favorite: "Ctrl+Alt+KeyF".into(),
         };
-        assert_eq!(parse_hotkeys(&hotkeys).unwrap().len(), 3);
+        assert_eq!(parse_hotkeys(&hotkeys).unwrap().len(), 4);
     }
 }
 
@@ -234,7 +366,8 @@ fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         .text("previous", "Previous")
         .text("next", "Next")
         .text("pause", "Pause")
-        .text("resume", "Resume");
+        .text("resume", "Resume")
+        .text("favorite", "Favorite current wallpaper");
     let config = get_config().ok();
     if let Some(config) = &config {
         let mut submenu = SubmenuBuilder::new(app, "Change picture every");
@@ -350,6 +483,21 @@ fn folder_paths(config: &Config) -> std::collections::HashSet<PathBuf> {
 
 #[derive(Default)]
 struct GalleryState(std::sync::Arc<Mutex<Vec<PathBuf>>>);
+
+#[derive(Default)]
+struct StatsImages {
+    shown: Vec<PathBuf>,
+    largest: Option<PathBuf>,
+}
+
+impl StatsImages {
+    fn contains(&self, path: &std::path::Path) -> bool {
+        self.shown.iter().any(|image| image == path) || self.largest.as_deref() == Some(path)
+    }
+}
+
+#[derive(Default)]
+struct StatsImagesState(std::sync::Arc<Mutex<StatsImages>>);
 
 #[derive(serde::Serialize)]
 struct GalleryPage {
@@ -624,7 +772,7 @@ fn apply_edited_inner(path: PathBuf) -> Result<(), String> {
     SystemWallpaper
         .set_wallpaper(&source)
         .map_err(|e| e.to_string())?;
-    mindswall_core::history::History::record(&source, None)
+    record_manual(&source, None)
         .map_err(|e| format!("Wallpaper changed, but history could not be saved: {e}"))
 }
 
@@ -689,19 +837,58 @@ async fn history_thumbnail(path: PathBuf) -> Result<tauri::ipc::Response, String
     .map(tauri::ipc::Response::new)
 }
 
-/// Gallery commands accept images in the current collection or exclusions.
-fn gallery_image(gallery: &Mutex<Vec<PathBuf>>, path: &std::path::Path) -> Result<(), String> {
-    // Release the gallery lock before reading the config or asking the
-    // slideshow, which can take a while, so other gallery commands do not wait.
+/// Gallery commands accept images in the current collection, exclusions,
+/// currently shown wallpapers, saved favorites, or images listed on Statistics.
+fn gallery_image(
+    gallery: &Mutex<Vec<PathBuf>>,
+    stats: Option<&Mutex<StatsImages>>,
+    path: &std::path::Path,
+) -> Result<(), String> {
+    // Release locks before reading the config or asking the slideshow,
+    // which can take a while, so other gallery commands do not wait.
     let listed = gallery
         .lock()
         .map_err(|e| e.to_string())?
         .iter()
         .any(|image| image == path);
-    if !listed && !get_config()?.excluded.iter().any(|image| image == path) && !is_shown(path) {
+    let in_stats = stats
+        .map(|state| {
+            state
+                .lock()
+                .map_err(|e| e.to_string())
+                .map(|images| images.contains(path))
+        })
+        .transpose()?
+        .unwrap_or(false);
+    if !listed
+        && !in_stats
+        && !get_config()?.excluded.iter().any(|image| image == path)
+        && !is_shown(path)
+        && !is_favorite(path)
+    {
         return Err("Image is not in the current collection".into());
     }
     Ok(())
+}
+
+/// Whether `favorite` references `path`, either as its saved wallpaper file or
+/// as one of the original images in a combined wallpaper.
+fn favorite_contains_path(
+    favorite: &mindswall_core::favorites::Favorite,
+    dir: Option<&std::path::Path>,
+    path: &std::path::Path,
+) -> bool {
+    favorite.path == path
+        || favorite.combined.iter().any(|image| image == path)
+        || dir.is_some_and(|dir| favorite.wallpaper(dir) == path)
+}
+
+/// Whether `path` belongs to a saved favorite.
+fn is_favorite(path: &std::path::Path) -> bool {
+    let dir = mindswall_core::favorites::dir();
+    mindswall_core::favorites::list()
+        .iter()
+        .any(|favorite| favorite_contains_path(favorite, dir.as_deref(), path))
 }
 
 /// Whether the running slideshow shows `path` now, on the main slideshow or
@@ -722,11 +909,13 @@ fn is_shown(path: &std::path::Path) -> bool {
 #[tauri::command]
 async fn gallery_details(
     state: tauri::State<'_, GalleryState>,
+    stats: tauri::State<'_, StatsImagesState>,
     path: PathBuf,
 ) -> Result<mindswall_core::utilities::ImageProperties, String> {
     let gallery = state.0.clone();
+    let stats = stats.0.clone();
     blocking(move || {
-        gallery_image(&gallery, &path)?;
+        gallery_image(&gallery, Some(&stats), &path)?;
         mindswall_core::utilities::image_properties(&path).map_err(|e| e.to_string())
     })
     .await
@@ -736,11 +925,13 @@ async fn gallery_details(
 #[tauri::command]
 async fn gallery_preview(
     state: tauri::State<'_, GalleryState>,
+    stats: tauri::State<'_, StatsImagesState>,
     path: PathBuf,
 ) -> Result<tauri::ipc::Response, String> {
     let gallery = state.0.clone();
+    let stats = stats.0.clone();
     blocking(move || {
-        gallery_image(&gallery, &path)?;
+        gallery_image(&gallery, Some(&stats), &path)?;
         png_preview(&path, 1280, 960)
     })
     .await
@@ -765,8 +956,343 @@ async fn apply_image(state: tauri::State<'_, GalleryState>, path: PathBuf) -> Re
         SystemWallpaper
             .set_wallpaper(&path)
             .map_err(|e| e.to_string())?;
-        mindswall_core::history::History::record(&path, None)
+        record_manual(&path, None)
             .map_err(|e| format!("Wallpaper changed, but history could not be saved: {e}"))
+    })
+    .await
+}
+
+/// What the main slideshow, or one monitor's own slideshow, shows now.
+struct Showing {
+    path: PathBuf,
+    combined: Vec<PathBuf>,
+    /// The combined wallpaper file, when images are combined.
+    display: Option<PathBuf>,
+}
+
+/// The wallpaper shown on `monitor`, or by the main slideshow with `None` or
+/// when the monitor shows the main slideshow.
+fn showing(monitor: Option<&str>) -> Result<Showing, String> {
+    let status = overview_status_inner().map_err(|_| "Start the slideshow first.".to_owned())?;
+    if let Some(id) = monitor
+        && let Some(show) = status.monitors.iter().find(|show| show.monitor == id)
+    {
+        return Ok(Showing {
+            path: show
+                .current
+                .clone()
+                .ok_or("Nothing is shown on this monitor.")?,
+            combined: show.combined.clone(),
+            display: show.display.clone(),
+        });
+    }
+    Ok(Showing {
+        path: status.current.ok_or("Nothing is shown now.")?,
+        combined: status.combined,
+        display: status.display,
+    })
+}
+
+/// Add the wallpaper shown on `monitor` to favorites, or remove it. Returns
+/// whether it is a favorite now and its image.
+fn toggle_showing(monitor: Option<&str>) -> Result<(bool, PathBuf), String> {
+    if let Some(id) = monitor
+        && get_config()?
+            .monitor_colors
+            .iter()
+            .any(|entry| entry.monitor == id)
+    {
+        return Err("This monitor shows a solid color.".into());
+    }
+    let shown = showing(monitor)?;
+    let rendered = shown
+        .display
+        .as_deref()
+        .filter(|_| !shown.combined.is_empty());
+    let favorite = mindswall_core::favorites::toggle(&shown.path, &shown.combined, rendered)?;
+    Ok((favorite, shown.path))
+}
+
+/// The monitor under the mouse pointer.
+fn monitor_under_cursor(app: &tauri::AppHandle) -> Option<String> {
+    let cursor = app.cursor_position().ok()?;
+    let (x, y) = (cursor.x.floor() as i32, cursor.y.floor() as i32);
+    mindswall_core::wallpaper::list_monitors()
+        .ok()?
+        .into_iter()
+        .find(|monitor| {
+            x >= monitor.x
+                && x < monitor.x + monitor.width
+                && y >= monitor.y
+                && y < monitor.y + monitor.height
+        })
+        .map(|monitor| monitor.id)
+}
+
+#[derive(Clone, serde::Serialize)]
+struct FavoriteChange {
+    favorite: bool,
+    name: String,
+}
+
+/// The favorite shortcut and tray item: add the wallpaper on the monitor
+/// under the mouse pointer to favorites, or remove it. An open window shows
+/// the result.
+fn favorite_under_cursor(app: &tauri::AppHandle) {
+    let monitor = monitor_under_cursor(app);
+    match toggle_showing(monitor.as_deref()) {
+        Ok((favorite, path)) => {
+            let name = path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let _ = app.emit("favorites-changed", FavoriteChange { favorite, name });
+        }
+        Err(error) => {
+            eprintln!("Could not change favorites: {error}");
+            let _ = app.emit("favorites-error", error);
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct FavoriteView {
+    #[serde(flatten)]
+    favorite: mindswall_core::favorites::Favorite,
+    /// The file applied as wallpaper and shown as its thumbnail.
+    wallpaper: PathBuf,
+    /// Whether that file still exists.
+    available: bool,
+}
+
+#[derive(serde::Serialize)]
+struct FavoritesList {
+    entries: Vec<FavoriteView>,
+    limit: usize,
+    /// Bytes used by saved combined wallpapers.
+    bytes: u64,
+}
+
+#[tauri::command]
+async fn favorites() -> Result<FavoritesList, String> {
+    blocking(|| {
+        let dir = mindswall_core::favorites::dir().ok_or("user data directory unavailable")?;
+        let entries = mindswall_core::favorites::list()
+            .into_iter()
+            .map(|favorite| {
+                let wallpaper = favorite.wallpaper(&dir);
+                FavoriteView {
+                    available: wallpaper.is_file(),
+                    wallpaper,
+                    favorite,
+                }
+            })
+            .collect();
+        Ok(FavoritesList {
+            entries,
+            limit: mindswall_core::favorites::LIMIT,
+            bytes: mindswall_core::favorites::saved_bytes(),
+        })
+    })
+    .await
+}
+
+/// Add a wallpaper to favorites, or remove it. A combined wallpaper must be
+/// the one shown now on `monitor` (or the main slideshow); a single image
+/// must be in the collection, shown now, or in History.
+#[tauri::command]
+async fn toggle_favorite(
+    state: tauri::State<'_, GalleryState>,
+    path: PathBuf,
+    combined: Vec<PathBuf>,
+    monitor: Option<String>,
+) -> Result<bool, String> {
+    let gallery = state.0.clone();
+    blocking(move || {
+        if !combined.is_empty() {
+            let shown = showing(monitor.as_deref())?;
+            if shown.path != path || shown.combined != combined {
+                return Err("This combined wallpaper is no longer shown.".into());
+            }
+            return toggle_showing(monitor.as_deref()).map(|(favorite, _)| favorite);
+        }
+        let known = mindswall_core::favorites::find(&path, &[]).is_some()
+            || gallery_image(&gallery, None, &path).is_ok()
+            || mindswall_core::history::History::load(
+                &mindswall_core::history::History::default_path().map_err(|e| e.to_string())?,
+            )
+            .is_ok_and(|history| history.entries.iter().any(|entry| entry.path == path));
+        if !known {
+            return Err("Image is not in the current collection".into());
+        }
+        mindswall_core::favorites::toggle(&path, &[], None)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn remove_favorite(id: String) -> Result<(), String> {
+    blocking(move || mindswall_core::favorites::remove(&id)).await
+}
+
+/// Whether every connected monitor shares the main slideshow (none has its own
+/// enabled folders or solid color).
+fn all_monitors_share_main(config: &Config) -> bool {
+    config.monitor_colors.is_empty()
+        && !config
+            .monitor_folders
+            .iter()
+            .any(|entry| entry.folders.iter().any(|folder| folder.enabled))
+}
+
+/// Apply a favorite to `monitor`, or to every monitor with `None`. A single
+/// image in the main collection is shown through the slideshow when every
+/// monitor shares it, so the slideshow continues from it.
+#[tauri::command]
+async fn apply_favorite(id: String, monitor: Option<String>) -> Result<(), String> {
+    blocking(move || {
+        let _manual = mindswall_core::stats::manual_scope(true);
+        let favorite = mindswall_core::favorites::get(&id).ok_or("Favorite not found")?;
+        let dir = mindswall_core::favorites::dir().ok_or("user data directory unavailable")?;
+        let file = favorite.wallpaper(&dir);
+        if !file.is_file() {
+            return Err("The image of this favorite is missing.".into());
+        }
+        if monitor.is_none()
+            && favorite.combined.is_empty()
+            && get_config().is_ok_and(|config| all_monitors_share_main(&config))
+            && ipc::send(Command::Status).is_ok()
+            && ipc::send(Command::Set(favorite.path.clone())).is_ok_and(|response| response.ok)
+        {
+            return Ok(());
+        }
+        match &monitor {
+            Some(id) => mindswall_core::wallpaper::set_monitor_wallpaper(id, &file)?,
+            None => SystemWallpaper
+                .set_wallpaper(&file)
+                .map_err(|e| e.to_string())?,
+        }
+        mindswall_core::history::History::record_combined(
+            &favorite.path,
+            monitor,
+            favorite.combined.clone(),
+        )
+        .map_err(|e| format!("Wallpaper changed, but history could not be saved: {e}"))
+    })
+    .await
+}
+
+/// The thumbnail of a favorite's image or saved combined wallpaper.
+#[tauri::command]
+async fn favorite_thumbnail(path: PathBuf) -> Result<tauri::ipc::Response, String> {
+    blocking(move || {
+        let dir = mindswall_core::favorites::dir().ok_or("user data directory unavailable")?;
+        if !mindswall_core::favorites::list()
+            .iter()
+            .any(|favorite| favorite.wallpaper(&dir) == path)
+        {
+            return Err("Image is not a favorite".into());
+        }
+        cached_thumbnail(&path)
+    })
+    .await
+    .map(tauri::ipc::Response::new)
+}
+
+/// Record a wallpaper the user applied from the window, counted as a manual
+/// change in the statistics.
+fn record_manual(path: &std::path::Path, monitor: Option<String>) -> std::io::Result<()> {
+    let _manual = mindswall_core::stats::manual_scope(true);
+    mindswall_core::history::History::record(path, monitor)
+}
+
+/// The thumbnail of an image listed on the Statistics page.
+#[tauri::command]
+async fn stats_thumbnail(
+    stats: tauri::State<'_, StatsImagesState>,
+    path: PathBuf,
+) -> Result<tauri::ipc::Response, String> {
+    let stats = stats.0.clone();
+    blocking(move || {
+        if !stats.lock().map_err(|e| e.to_string())?.contains(&path) {
+            return Err("Image is not in the statistics list".into());
+        }
+        cached_thumbnail(&path)
+    })
+    .await
+    .map(tauri::ipc::Response::new)
+}
+
+/// Usage statistics for the last `days` days, or all time without `days`.
+#[tauri::command]
+async fn statistics(
+    stats: tauri::State<'_, StatsImagesState>,
+    days: Option<u32>,
+) -> Result<mindswall_core::stats::Report, String> {
+    let stats = stats.0.clone();
+    blocking(move || {
+        let report = mindswall_core::stats::report(days);
+        if let Ok(mut images) = stats.lock() {
+            images.shown = report
+                .most_shown
+                .iter()
+                .chain(&report.longest_shown)
+                .map(|row| row.path.clone())
+                .collect();
+        }
+        Ok(report)
+    })
+    .await
+}
+
+/// What the collection holds: sizes, formats, resolutions, and folders. Reads
+/// every image's header, so it can take a while for a large collection.
+#[tauri::command]
+async fn library_statistics(
+    stats: tauri::State<'_, StatsImagesState>,
+) -> Result<mindswall_core::stats::Library, String> {
+    let stats = stats.0.clone();
+    blocking(move || {
+        let config = get_config()?;
+        let mut images = config.images().map_err(|e| e.to_string())?;
+        for entry in &config.monitor_folders {
+            images.extend(
+                config
+                    .images_in(&entry.folders)
+                    .map_err(|e| e.to_string())?,
+            );
+        }
+        images.sort();
+        images.dedup();
+        let mut folders: Vec<PathBuf> = config
+            .folders
+            .iter()
+            .chain(
+                config
+                    .monitor_folders
+                    .iter()
+                    .flat_map(|entry| &entry.folders),
+            )
+            .filter(|folder| folder.enabled)
+            .map(|folder| folder.path.clone())
+            .collect();
+        folders.sort();
+        folders.dedup();
+        let library = mindswall_core::stats::library(&images, &folders);
+        if let Ok(mut tracked) = stats.lock() {
+            tracked.largest = library.largest.as_ref().map(|entry| entry.path.clone());
+        }
+        Ok(library)
+    })
+    .await
+}
+
+/// Delete every statistic and start counting again.
+#[tauri::command]
+async fn reset_statistics() -> Result<(), String> {
+    blocking(|| {
+        mindswall_core::stats::reset();
+        Ok(())
     })
     .await
 }
@@ -818,7 +1344,7 @@ fn reapply_history_inner(path: PathBuf, monitor: Option<String>) -> Result<(), S
             .set_wallpaper(&path)
             .map_err(|e| e.to_string())?;
     }
-    mindswall_core::history::History::record(&path, monitor)
+    record_manual(&path, monitor)
         .map_err(|e| format!("Wallpaper changed, but history could not be saved: {e}"))
 }
 
@@ -855,7 +1381,7 @@ async fn set_monitor_image(
             return Err("Choose the image for this monitor first".into());
         }
         mindswall_core::wallpaper::set_monitor_wallpaper(&monitor, &path)?;
-        mindswall_core::history::History::record(&path, Some(monitor))
+        record_manual(&path, Some(monitor))
             .map_err(|e| format!("Wallpaper changed, but history could not be saved: {e}"))
     })
     .await
@@ -961,6 +1487,7 @@ fn save_config_inner(config: Config) -> Result<String, String> {
     config
         .save(&Config::default_path().map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
+    mindswall_core::stats::set_enabled(config.record_statistics);
     if ipc::send(Command::Status).is_ok() {
         let result = ipc::send(Command::Reload)
             .map_err(|e| format!("Settings saved, but the slideshow could not reload: {e}"))?;
@@ -1056,6 +1583,8 @@ struct OverviewStatus {
     monitors: Vec<ipc::MonitorPlayback>,
     /// Why the slideshow paused itself, such as a wallpaper chosen in Windows.
     paused_reason: Option<String>,
+    /// Seconds until the next change, while the slideshow runs.
+    next_change_secs: Option<u64>,
 }
 
 #[tauri::command]
@@ -1078,6 +1607,7 @@ fn overview_status_inner() -> Result<OverviewStatus, String> {
             display: status.display,
             monitors: status.monitors,
             paused_reason: status.paused_reason,
+            next_change_secs: status.next_change_secs,
         })
     } else {
         let (state, path) = response
@@ -1093,6 +1623,7 @@ fn overview_status_inner() -> Result<OverviewStatus, String> {
             display: None,
             monitors: Vec::new(),
             paused_reason: None,
+            next_change_secs: None,
         })
     }
 }
@@ -1314,6 +1845,239 @@ fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
+/// The tray flyout's size in logical pixels.
+const FLYOUT_SIZE: (f64, f64) = (340.0, 580.0);
+/// Space between the flyout and the taskbar or the screen edge.
+const FLYOUT_MARGIN: f64 = 12.0;
+/// A hidden flyout is destroyed after this long, to give its memory back.
+const FLYOUT_KEEP: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// When the flyout was last hidden, and a count of hides so a delayed
+/// destroy can tell whether the flyout was shown again in between.
+#[derive(Default)]
+struct FlyoutState {
+    hidden_at: Mutex<Option<std::time::Instant>>,
+    hides: std::sync::atomic::AtomicU64,
+}
+
+/// A rectangle in physical pixels: left, top, right, bottom.
+type Edges = (f64, f64, f64, f64);
+
+/// Where the flyout goes, in physical pixels: next to the taskbar beside the
+/// tray icon, inside the work area. `icon` is the tray icon's rectangle,
+/// `screen` the monitor's, and `work` the monitor's work area.
+fn flyout_position(
+    icon: Edges,
+    screen: Edges,
+    work: Edges,
+    size: (f64, f64),
+    margin: f64,
+) -> (f64, f64) {
+    let (width, height) = size;
+    let clamp = |value: f64, low: f64, high: f64| value.max(low).min(high.max(low));
+    let center = ((icon.0 + icon.2) / 2.0, (icon.1 + icon.3) / 2.0);
+    let along_x = clamp(
+        center.0 - width / 2.0,
+        work.0 + margin,
+        work.2 - width - margin,
+    );
+    let along_y = clamp(
+        center.1 - height / 2.0,
+        work.1 + margin,
+        work.3 - height - margin,
+    );
+    if work.1 > screen.1 {
+        // Taskbar at the top.
+        (along_x, work.1 + margin)
+    } else if work.0 > screen.0 {
+        // Taskbar on the left.
+        (work.0 + margin, along_y)
+    } else if work.2 < screen.2 {
+        // Taskbar on the right.
+        (work.2 - width - margin, along_y)
+    } else if work.3 < screen.3 || center.1 > (screen.1 + screen.3) / 2.0 {
+        // Taskbar at the bottom, or hidden at the bottom.
+        (along_x, work.3 - height - margin)
+    } else {
+        (along_x, work.1 + margin)
+    }
+}
+
+/// Show the tray flyout next to the tray icon at `icon`, or hide it when it
+/// is open. A click that closed the flyout by taking its focus does not open
+/// it again.
+fn toggle_flyout(app: &tauri::AppHandle, icon: tauri::Rect) {
+    let state = app.state::<FlyoutState>();
+    if let Some(window) = app.get_webview_window("flyout")
+        && window.is_visible().unwrap_or(false)
+    {
+        hide_flyout_window(app, &window);
+        return;
+    }
+    if state
+        .hidden_at
+        .lock()
+        .ok()
+        .and_then(|hidden| *hidden)
+        .is_some_and(|hidden| hidden.elapsed() < std::time::Duration::from_millis(300))
+    {
+        return;
+    }
+    let app = app.clone();
+    // Creating a window from an event handler can deadlock on Windows.
+    std::thread::spawn(move || {
+        if let Err(error) = show_flyout(&app, icon) {
+            eprintln!("Could not open the tray flyout: {error}");
+        }
+    });
+}
+
+fn show_flyout(app: &tauri::AppHandle, icon: tauri::Rect) -> tauri::Result<()> {
+    let window = match app.get_webview_window("flyout") {
+        Some(window) => window,
+        None => {
+            let mut builder = tauri::WebviewWindowBuilder::new(
+                app,
+                "flyout",
+                tauri::WebviewUrl::App("index.html?view=flyout".into()),
+            )
+            .title("MindsWall")
+            .inner_size(FLYOUT_SIZE.0, FLYOUT_SIZE.1)
+            .decorations(false)
+            .transparent(true)
+            // Windows 11 rounds the corners of an undecorated window with a
+            // shadow.
+            .shadow(true)
+            .resizable(false)
+            .maximizable(false)
+            .minimizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .visible(false)
+            .effects(
+                tauri::window::EffectsBuilder::new()
+                    .effect(tauri::window::Effect::Acrylic)
+                    .build(),
+            );
+            // The same WebView profile as the main window, so both share one
+            // browser process.
+            if let Some(dir) = mindswall_core::paths::webview_dir() {
+                builder = builder.data_directory(dir);
+            }
+            let window = builder.build()?;
+            let handle = app.clone();
+            let flyout = window.clone();
+            window.on_window_event(move |event| {
+                if let tauri::WindowEvent::Focused(false) = event {
+                    hide_flyout_window(&handle, &flyout);
+                }
+            });
+            window
+        }
+    };
+    let position = icon.position.to_physical::<f64>(1.0);
+    let size = icon.size.to_physical::<f64>(1.0);
+    let icon = (
+        position.x,
+        position.y,
+        position.x + size.width,
+        position.y + size.height,
+    );
+    let monitor = app
+        .monitor_from_point((icon.0 + icon.2) / 2.0, (icon.1 + icon.3) / 2.0)
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten());
+    if let Some(monitor) = monitor {
+        let scale = monitor.scale_factor();
+        let (screen_at, screen_size) = (monitor.position(), monitor.size());
+        let screen = (
+            f64::from(screen_at.x),
+            f64::from(screen_at.y),
+            f64::from(screen_at.x) + f64::from(screen_size.width),
+            f64::from(screen_at.y) + f64::from(screen_size.height),
+        );
+        let work = monitor.work_area();
+        let work = (
+            f64::from(work.position.x),
+            f64::from(work.position.y),
+            f64::from(work.position.x) + f64::from(work.size.width),
+            f64::from(work.position.y) + f64::from(work.size.height),
+        );
+        let size = (FLYOUT_SIZE.0 * scale, FLYOUT_SIZE.1 * scale);
+        let (x, y) = flyout_position(icon, screen, work, size, FLYOUT_MARGIN * scale);
+        window.set_size(tauri::PhysicalSize::new(
+            size.0.round() as u32,
+            size.1.round() as u32,
+        ))?;
+        window.set_position(tauri::PhysicalPosition::new(
+            x.round() as i32,
+            y.round() as i32,
+        ))?;
+    }
+    // A count change cancels the pending destroy of a hidden flyout.
+    app.state::<FlyoutState>()
+        .hides
+        .fetch_add(1, Ordering::Relaxed);
+    let _ = window.emit("flyout-shown", ());
+    window.show()?;
+    window.set_focus()?;
+    Ok(())
+}
+
+/// Hide the flyout, and destroy it when it stays hidden for [`FLYOUT_KEEP`].
+fn hide_flyout_window(app: &tauri::AppHandle, window: &tauri::WebviewWindow) {
+    if !window.is_visible().unwrap_or(false) {
+        return;
+    }
+    let _ = window.hide();
+    let state = app.state::<FlyoutState>();
+    if let Ok(mut hidden) = state.hidden_at.lock() {
+        *hidden = Some(std::time::Instant::now());
+    }
+    let hides = state.hides.fetch_add(1, Ordering::Relaxed) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(FLYOUT_KEEP);
+        if app.state::<FlyoutState>().hides.load(Ordering::Relaxed) == hides
+            && let Some(window) = app.get_webview_window("flyout")
+            && !window.is_visible().unwrap_or(true)
+        {
+            let _ = window.destroy();
+            mindswall_core::utilities::trim_memory_soon();
+        }
+    });
+}
+
+/// Close the tray flyout, for Escape.
+#[tauri::command]
+fn hide_flyout(app: tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("flyout") {
+        hide_flyout_window(&app, &window);
+    }
+}
+
+/// The page to show when the main window opens, set by the flyout.
+static PENDING_PAGE: Mutex<Option<String>> = Mutex::new(None);
+
+/// Open the main window on `page`, from the tray flyout.
+#[tauri::command]
+fn open_main_page(app: tauri::AppHandle, page: String) {
+    hide_flyout(app.clone());
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.emit("navigate", page);
+    } else if let Ok(mut pending) = PENDING_PAGE.lock() {
+        *pending = Some(page);
+    }
+    show_main_window(&app);
+}
+
+/// The page the main window should open on, once.
+#[tauri::command]
+fn take_pending_page() -> Option<String> {
+    PENDING_PAGE.lock().ok().and_then(|mut page| page.take())
+}
+
 /// Launched by "Start with Windows": stay in the tray without a window.
 const HIDDEN_ARG: &str = "--hidden";
 
@@ -1359,6 +2123,7 @@ fn create_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
             // Combined wallpapers prepare their Overview preview while the
             // window is open.
             mindswall_core::utilities::set_previews_wanted(true);
+            mindswall_core::stats::window_open(true);
             let _ = window.set_focus();
             Ok(())
         }
@@ -1389,6 +2154,11 @@ pub fn run() {
                         .try_lock()
                         .ok()
                         .and_then(|keys| keys.get(&shortcut.id()).map(|(_, action)| *action));
+                    if action == Some("favorite") {
+                        let app = app.clone();
+                        std::thread::spawn(move || favorite_under_cursor(&app));
+                        return;
+                    }
                     if let Some(action) = action {
                         std::thread::spawn(move || {
                             let command = match action {
@@ -1416,7 +2186,9 @@ pub fn run() {
         )
         .manage(ServiceState::default())
         .manage(GalleryState::default())
+        .manage(StatsImagesState::default())
         .manage(HotkeyState::default())
+        .manage(FlyoutState::default())
         .invoke_handler(tauri::generate_handler![
             get_config,
             config_warning,
@@ -1441,6 +2213,7 @@ pub fn run() {
             gallery_images,
             gallery_thumbnail,
             history_thumbnail,
+            stats_thumbnail,
             gallery_details,
             gallery_preview,
             apply_image,
@@ -1457,6 +2230,17 @@ pub fn run() {
             duplicate_count,
             recheck_duplicates,
             clear_cache,
+            statistics,
+            favorites,
+            toggle_favorite,
+            remove_favorite,
+            apply_favorite,
+            favorite_thumbnail,
+            library_statistics,
+            reset_statistics,
+            hide_flyout,
+            open_main_page,
+            take_pending_page,
             profile_status,
             delete_profile,
             export_backup,
@@ -1470,12 +2254,33 @@ pub fn run() {
             hotkey_error
         ])
         .setup(|app| {
+            // Count this launch and running time from now on.
+            mindswall_core::stats::start(
+                get_config().map_or(true, |config| config.record_statistics),
+            );
             let menu = tray_menu(app.handle())?;
             let mut tray = TrayIconBuilder::with_id("main")
                 .menu(&menu)
                 .tooltip("MindsWall")
+                // Left click opens the flyout; right click the menu.
+                .show_menu_on_left_click(false)
+                .on_tray_icon_event(|tray, event| {
+                    if let tauri::tray::TrayIconEvent::Click {
+                        rect,
+                        button: tauri::tray::MouseButton::Left,
+                        button_state: tauri::tray::MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        toggle_flyout(tray.app_handle(), rect);
+                    }
+                })
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "open" => show_main_window(app),
+                    "favorite" => {
+                        let app = app.clone();
+                        std::thread::spawn(move || favorite_under_cursor(&app));
+                    }
                     "quit" => app.exit(0),
                     action => {
                         if let Some(seconds) = action
@@ -1567,11 +2372,13 @@ pub fn run() {
             // The window's WebView is gone; give its memory back to Windows
             // while the app waits in the tray.
             tauri::RunEvent::WindowEvent {
+                label,
                 event: tauri::WindowEvent::Destroyed,
                 ..
-            } => {
+            } if label == "main" => {
                 mindswall_core::utilities::log_memory("window closed");
                 mindswall_core::utilities::set_previews_wanted(false);
+                mindswall_core::stats::window_open(false);
                 // The Gallery's image list is read again when it opens.
                 if let Ok(mut images) = app.state::<GalleryState>().0.lock() {
                     *images = Vec::new();
@@ -1579,6 +2386,8 @@ pub fn run() {
                 std::thread::spawn(mindswall_core::cache::trim_all);
                 mindswall_core::utilities::trim_memory_soon();
             }
+            // Quitting from the tray: keep the statistics of the last minutes.
+            tauri::RunEvent::Exit => mindswall_core::stats::save(),
             _ => {}
         });
 }

@@ -5,6 +5,7 @@
 
 mod adaptive;
 mod auto;
+pub mod report;
 
 pub use adaptive::{crop_loss, plan_adaptive};
 pub use auto::{Choice, plan_auto};
@@ -43,6 +44,49 @@ const IMAGE_COST: f64 = 0.02;
 const MAX_SHAPE: f64 = 4.0;
 /// Combined wallpapers kept on disk and remembered for Previous.
 const KEEP: usize = 10;
+
+/// Plan `first` (of size `first_size`) with the layout in `settings`, from
+/// `candidates` in cycle order, for a monitor of `size`. Returns the plan,
+/// or `None` to show `first` alone, and the name of the layout used.
+pub(crate) fn plan_layout(
+    settings: CollageSettings,
+    first_size: (u32, u32),
+    candidates: Vec<(PathBuf, (u32, u32))>,
+    size: (u32, u32),
+    recent: &[String],
+) -> (Option<Plan>, &'static str) {
+    match settings.layout {
+        CollageLayout::Row => (
+            plan_row(first_size, candidates, size, settings.gap),
+            "side by side",
+        ),
+        CollageLayout::Justified => (
+            plan(first_size, candidates, size, settings.gap),
+            "justified",
+        ),
+        CollageLayout::Grid => (
+            plan_grid(first_size, candidates, size, settings.grid_gap),
+            "grid",
+        ),
+        CollageLayout::Adaptive => (
+            plan_adaptive(first_size, candidates, size, settings.grid_gap, recent),
+            "adaptive",
+        ),
+        CollageLayout::Auto => {
+            match plan_auto(
+                first_size,
+                candidates,
+                size,
+                settings.gap,
+                settings.grid_gap,
+                recent,
+            ) {
+                Some((plan, choice)) => (Some(plan), choice.name()),
+                None => (None, "auto"),
+            }
+        }
+    }
+}
 
 /// Where one image is drawn on the combined wallpaper, in pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -756,14 +800,17 @@ impl Collages {
     }
 
     /// Use the settings of a reloaded configuration. Remembered combinations
-    /// are dropped when the collage settings or the fit mode change.
-    pub fn configure(&self, config: &crate::config::Config) {
+    /// are dropped when the collage settings or the fit mode change. Returns
+    /// whether the collage settings or fit mode changed.
+    pub fn configure(&self, config: &crate::config::Config) -> bool {
         let span = config.fit_mode == crate::utilities::FitMode::Span;
-        if config.collage != self.settings.get() || span != self.span.get() {
+        let changed = config.collage != self.settings.get() || span != self.span.get();
+        if changed {
             self.shown.borrow_mut().clear();
         }
         self.settings.set(config.collage);
         self.span.set(span);
+        changed
     }
 
     pub fn enabled(&self) -> bool {
@@ -802,6 +849,24 @@ impl Collages {
         combined
     }
 
+    /// Reuse the last combination shown for `first` on `target`, or plan a new
+    /// one from `upcoming` when none is remembered yet.
+    pub fn combine_or_remember(
+        &self,
+        target: &str,
+        first: &Path,
+        upcoming: &[PathBuf],
+        size: impl FnOnce() -> Option<(u32, u32)>,
+    ) -> Option<Combined> {
+        if !self.enabled() {
+            return None;
+        }
+        if let Some(remembered) = self.remembered(target, first) {
+            return Some(remembered);
+        }
+        self.combine_new(target, first, upcoming, size)
+    }
+
     /// Plan, render, and remember a new combination; see [`Collages::combine`].
     fn combine_new(
         &self,
@@ -824,37 +889,7 @@ impl Collages {
         let sizes_ms = elapsed_ms(started) - monitor_ms;
         let settings = self.settings.get();
         let recent: Vec<String> = self.recent.borrow().iter().cloned().collect();
-        let (planned, layout) = match settings.layout {
-            CollageLayout::Row => (
-                plan_row(first_size, candidates, size, settings.gap),
-                "side by side",
-            ),
-            CollageLayout::Justified => (
-                plan(first_size, candidates, size, settings.gap),
-                "justified",
-            ),
-            CollageLayout::Grid => (
-                plan_grid(first_size, candidates, size, settings.grid_gap),
-                "grid",
-            ),
-            CollageLayout::Adaptive => (
-                plan_adaptive(first_size, candidates, size, settings.grid_gap, &recent),
-                "adaptive",
-            ),
-            CollageLayout::Auto => {
-                match plan_auto(
-                    first_size,
-                    candidates,
-                    size,
-                    settings.gap,
-                    settings.grid_gap,
-                    &recent,
-                ) {
-                    Some((plan, choice)) => (Some(plan), choice.name()),
-                    None => (None, "auto"),
-                }
-            }
-        };
+        let (planned, layout) = plan_layout(settings, first_size, candidates, size, &recent);
         let plan_ms = elapsed_ms(started) - monitor_ms - sizes_ms;
         let Some(plan) = planned else {
             tracing::info!(
@@ -887,6 +922,7 @@ impl Collages {
                     commit_mb = crate::utilities::commit_mb(),
                     "combined wallpaper prepared"
                 );
+                crate::stats::combined_made(layout, elapsed_ms(started));
                 file
             }
             Err(error) => {

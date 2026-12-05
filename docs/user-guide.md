@@ -16,8 +16,21 @@ double-click them to maximize or restore. The sidebar and the top line stay in
 place while the page scrolls.
 
 Closing the window releases its WebView to save memory while the app keeps
-running in the system tray; use the tray menu to open the window again, move
-to the next or previous image, pause, change how often the picture changes
+running in the system tray.
+
+A left click on the tray icon opens a small panel above it (beside the
+taskbar wherever it is, inside the screen): the current wallpaper and the
+time to the next change, a heart to add it to favorites, **Previous**,
+**Pause** or **Resume**, **Next**, **Shuffle**, the fit mode (select it to
+choose another), **Combine**, and a slider for how often the picture changes.
+The gear opens **Settings**, and **Statistics** and **Open MindsWall** open
+the window. It follows the Light/Dark theme over a blurred, see-through
+background (Windows acrylic), and closes with Escape, a click outside, or
+another click on the icon. When it stays closed for a minute, its WebView is
+released to save memory, so the next click opens it a moment slower.
+
+A right click opens the tray menu; use it to open the window again, move
+to the next or previous image, pause, add the current wallpaper to favorites, change how often the picture changes
 (**Change picture every**), switch profiles, or quit. While the window is minimized, the app stops polling the
 slideshow status.
 
@@ -106,6 +119,79 @@ entry shows the file name and only its last folder (for example
 more than one display, each entry names its display, and a filter shows one
 display.
 
+## Favorites
+
+<!-- Screenshot: images/favorites.png (see docs/images/README.md) -->
+
+Keep up to 500 favorite wallpapers. Select the heart on a card on
+**Overview** (the main slideshow or a monitor with its own folders), on an
+image in the **Gallery**, or on a single image in **History**; select it
+again to remove the favorite. The tray item **Favorite current wallpaper**
+and the **Favorite the wallpaper under the pointer** shortcut (**Settings** >
+**Keyboard shortcuts**, not set at first) do the same for the monitor under
+the mouse pointer; an open window says what changed. A monitor with a solid
+color has nothing to add.
+
+A single image is kept by its path. A combined wallpaper is kept as a copy of
+the combined image in `data\favorites` (one file of a few MB each, nothing
+else is copied), so it looks the same and stays after the cache is cleared;
+it can only be added while it is shown, since History does not keep the
+combined image. When 500 are saved, remove some before adding more.
+
+**Favorites** lists them, newest first, with filters for all, single, or
+combined wallpapers, and how much space the saved combined images use. Select an
+available favorite's thumbnail to open its preview and details (for a combined
+wallpaper, use the arrows or Left and Right keys to move through its images).
+**Set wallpaper** applies it immediately when one monitor is connected; with
+more than one monitor, it opens a menu on the card to choose **All monitors** or
+a specific monitor. A single image in the main collection applied to **All
+monitors** while every monitor shares the main slideshow is shown through the
+slideshow, which continues from it; anything else is set directly and replaced
+at the next change. A favorite whose image was moved or deleted shows
+**Missing** and can only be removed. Applying a favorite counts as a manual
+change in **Statistics**.
+
+## Statistics
+
+<!-- Screenshot: images/statistics.png (see docs/images/README.md) -->
+
+**Statistics** shows, for the last 7 days, the last 30 days, or all time:
+
+- **Total runtime**, split into time with the window open and time in the
+  tray, and **Wallpaper changes**, split into automatic changes (the timer)
+  and manual ones (Next, Previous, the tray, shortcuts, the Gallery, History,
+  or Choose image). **Wallpaper activity** charts the changes per day, or per
+  month for all time.
+- For all time: **Unique wallpapers**, **Top wallpapers** (switch between
+  **Most displayed** and **Longest displayed**, with ranks, thumbnails that open
+  the image preview and details, and folder paths; images in a combined
+  wallpaper count too), changes and display time per monitor, the current and
+  longest session, launches, and when counting began.
+- **Library**: images, folders, and their size, separate cards for **Format**,
+  **Resolution** (Full HD, QHD, 4K or more), and **Orientation**, **Collection
+  coverage** (displayed vs. never displayed), **Largest image** with a thumbnail
+  that opens the preview, and **Most used folders** with relative usage bars.
+  Each image's header is read for this, so the first visit can take a moment
+  with a large collection.
+- **Combined wallpapers**: how many were made, how often each layout was
+  used and how long it took on average, and the size of their cache.
+
+Running time is counted about once a minute; time while the computer sleeps
+is not counted. An image counts as displayed while it is the wallpaper, also
+while the slideshow is paused, until another image replaces it or the
+wallpaper is changed outside MindsWall. Showing the same image again, for
+example after saving settings, is not a change. Images that are no longer in
+the collection are forgotten at the next full scan (start, saving settings,
+or **Rescan collection**), so turning a folder off forgets its images'
+statistics.
+
+Statistics stay on this computer in `data\stats.json`, written at most every
+five minutes and when you quit from the tray, so a crash or shutdown may lose
+the last few minutes. Paths are shown with only their last folder. **Record
+statistics** turns recording off (what was recorded stays), and **Reset
+statistics** deletes everything. Only the desktop app records statistics;
+the CLI does not. This setting is not part of profiles.
+
 ## Combined wallpapers
 
 <!-- Screenshot: images/combined.png (see docs/images/README.md) -->
@@ -163,10 +249,12 @@ choices under **Combine layout** (`collage.layout`):
   height.
 
 Images shown together count as shown; the others stay in the cycle. The
-combined image is made at the monitor's resolution and works with every fit
-mode. **Previous** shows the same combination again. Overview shows a "+N
-images" badge, and History notes how many images were combined. Original files
-are never changed. This setting is not part of profiles.
+combined image is made at the monitor's resolution, works with every fit mode,
+and applies immediately on startup, when monitor folders are added or removed,
+or when combine settings change. **Previous** shows the same combination again.
+Overview shows a "+N images" badge, and History notes how many images were
+combined. Original files are never changed. This setting is not part of
+profiles.
 
 ## Monitors
 
@@ -239,7 +327,8 @@ wallpaper at its next change.
 - **Theme**: Light, Dark, or System (follows the Windows app mode).
 - **Start with Windows**: starts the app in the tray without a window
   (`--hidden`).
-- **Keyboard shortcuts** for next, previous, and pause, recorded from the
+- **Keyboard shortcuts** for next, previous, pause, and adding the wallpaper
+  under the mouse pointer to favorites (or removing it), recorded from the
   keyboard.
 - Filters (fit, minimum resolution, orientation, aspect ratio), exclusions,
   and combined wallpapers.

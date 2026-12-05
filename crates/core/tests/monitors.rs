@@ -322,3 +322,47 @@ fn monitor_colours_are_validated() {
             .unwrap();
     assert!(older.monitor_colors.is_empty());
 }
+
+#[test]
+fn reapply_with_supplies_upcoming_companions_on_first_show_and_reload() {
+    let main = tempfile::tempdir().unwrap();
+    let left = tempfile::tempdir().unwrap();
+    image(&main.path().join("main.png"));
+    let a = left.path().join("a.png");
+    let b = left.path().join("b.png");
+    let c = left.path().join("c.png");
+    image(&a);
+    image(&b);
+    image(&c);
+    let config = config(main.path(), left.path());
+    let mut shows = MonitorShows::default();
+    shows.configure(&config);
+    shows.set_connected(vec!["left".into()]);
+
+    // First show: no current image yet, so `next` runs with unplayed companions.
+    let seen_first: RefCell<Vec<PathBuf>> = RefCell::new(Vec::new());
+    shows.reapply_with(
+        &shows.active(),
+        &|_, _, _| panic!("first show should advance instead of reapplying"),
+        &|_, path, upcoming| {
+            assert_eq!(path, a.as_path());
+            let companions = upcoming.expect("first show must receive upcoming images");
+            *seen_first.borrow_mut() = companions.to_vec();
+            Ok(vec![b.clone()])
+        },
+    );
+    assert_eq!(seen_first.borrow().as_slice(), &[b.clone(), c.clone()]);
+    assert_eq!(shows.current("left"), Some(a.as_path()));
+    // Companion `b` was marked played, so only `c` remains upcoming on reapply.
+    let seen_reapply: RefCell<Vec<PathBuf>> = RefCell::new(Vec::new());
+    shows.reapply_with(
+        &shows.active(),
+        &|_, path, upcoming| {
+            assert_eq!(path, a.as_path());
+            *seen_reapply.borrow_mut() = upcoming.to_vec();
+            Ok(Vec::new())
+        },
+        &|_, _, _| panic!("reapply should keep the current image when available"),
+    );
+    assert_eq!(seen_reapply.borrow().as_slice(), &[c.clone()]);
+}

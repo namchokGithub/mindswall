@@ -114,6 +114,11 @@ fn snapshot(playback: &Playback, collages: &Collages, monitors: &MonitorShows) -
             .is_paused()
             .then(|| playback.paused_reason.clone())
             .flatten(),
+        next_change_secs: playback
+            .show
+            .as_ref()
+            .and_then(|_| playback.timer.wait(Instant::now()))
+            .map(|wait| wait.as_secs()),
     }
 }
 
@@ -315,6 +320,35 @@ fn show_shared(
     Ok(used)
 }
 
+/// Show an image of the main slideshow, reusing its last combination when
+/// remembered or building a new one from `upcoming` otherwise.
+fn show_shared_or_remember(
+    collages: &Collages,
+    target: &SharedTarget,
+    path: &Path,
+    upcoming: &[PathBuf],
+) -> Result<Vec<PathBuf>, String> {
+    let started = Instant::now();
+    let shown = collages.combine_or_remember(MAIN, path, upcoming, || {
+        shared_size(target, collages.span())
+    });
+    let combine_ms = elapsed_ms(started);
+    let used = shown
+        .as_ref()
+        .map(|shown| shown.combined.clone())
+        .unwrap_or_default();
+    apply_shared(target, path, shown)?;
+    tracing::info!(
+        combine_ms,
+        total_ms = elapsed_ms(started),
+        ram_mb = ram_mb(),
+        peak_mb = peak_ram_mb(),
+        commit_mb = commit_mb(),
+        "wallpaper change timing"
+    );
+    Ok(used)
+}
+
 /// Show a solid colour on one monitor, with an image of that colour at the
 /// monitor's size. It is not recorded in History.
 fn show_color(monitor: &str, color: [u8; 3]) -> Result<(), String> {
@@ -348,16 +382,47 @@ fn show_monitor(
     Ok(used)
 }
 
-/// Show the main slideshow's current image again, for example after the
-/// monitors that share it changed.
-fn reapply_shared(playback: &Playback, target: &SharedTarget, collages: &Collages) {
-    let current = playback
-        .show
+/// Show an image of a monitor's own slideshow, reusing its last combination
+/// when remembered or building a new one from `upcoming` otherwise.
+fn show_monitor_or_remember(
+    collages: &Collages,
+    monitor: &str,
+    path: &Path,
+    upcoming: &[PathBuf],
+) -> Result<Vec<PathBuf>, String> {
+    let started = Instant::now();
+    let shown = collages.combine_or_remember(monitor, path, upcoming, || monitor_size(monitor));
+    let combine_ms = elapsed_ms(started);
+    let used = shown
         .as_ref()
-        .and_then(|show| show.current().map(Path::to_path_buf))
-        .or_else(|| playback.default_image.clone());
-    if let Some(path) = current
-        && let Err(error) = show_shared(collages, target, &path, None)
+        .map(|shown| shown.combined.clone())
+        .unwrap_or_default();
+    apply_monitor(monitor, path, shown)?;
+    tracing::info!(
+        %monitor,
+        combine_ms,
+        total_ms = elapsed_ms(started),
+        ram_mb = ram_mb(),
+        peak_mb = peak_ram_mb(),
+        commit_mb = commit_mb(),
+        "monitor wallpaper change timing"
+    );
+    Ok(used)
+}
+
+/// Show the main slideshow's current image again, for example after the
+/// monitors that share it or the collage settings changed.
+fn reapply_shared(playback: &mut Playback, target: &SharedTarget, collages: &Collages) {
+    if let Some(show) = playback.show.as_mut() {
+        if let Some(Err(error)) = show.reapply_with(|path, upcoming| {
+            show_shared_or_remember(collages, target, path, upcoming)
+        }) {
+            tracing::warn!(%error, "could not apply wallpaper to the shared monitors");
+        }
+        return;
+    }
+    if let Some(path) = playback.default_image.as_deref()
+        && let Err(error) = show_shared(collages, target, path, None)
     {
         tracing::warn!(%error, "could not apply wallpaper to the shared monitors");
     }
@@ -434,10 +499,15 @@ pub fn run_slideshow_with(
     let mut config = Config::load(&path)?;
     let mut playback = Playback::new(&config, Instant::now())?;
     let collages = Collages::new(&config);
-    // Monitor slideshows: `monitor_next` may combine upcoming images, and
-    // `monitor_again` shows an image again with its last combination.
+    // Monitor slideshows: `monitor_next` may combine upcoming images,
+    // `monitor_reapply` reuses a remembered combination or builds one when none
+    // exists yet, and `monitor_again` only reuses a remembered combination
+    // (for Previous).
     let monitor_next = |monitor: &str, path: &Path, upcoming: Option<&[PathBuf]>| {
         show_monitor(&collages, monitor, path, upcoming)
+    };
+    let monitor_reapply = |monitor: &str, path: &Path, upcoming: &[PathBuf]| {
+        show_monitor_or_remember(&collages, monitor, path, upcoming)
     };
     let monitor_again =
         |monitor: &str, path: &Path| show_monitor(&collages, monitor, path, None).map(|_| ());
@@ -538,7 +608,7 @@ pub fn run_slideshow_with(
     {
         playback.timer.pause(Instant::now());
     }
-    monitors.reapply(&monitors.active(), &monitor_again);
+    monitors.reapply_with(&monitors.active(), &monitor_reapply, &monitor_next);
     monitors.apply_colors(monitors.connected(), &show_color);
     // A slideshow handed over from the CLI continues with a wallpaper set
     // by another process; count what is shown now as MindsWall's, so only
@@ -549,6 +619,7 @@ pub fn run_slideshow_with(
         }
     }
     save_cycles(&playback, &monitors);
+    crate::stats::keep_only(&collection(&playback, &monitors));
     on_change(&snapshot(&playback, &collages, &monitors), Change::Playback);
     println!("Slideshow running. Press Ctrl+C to stop.");
 
@@ -607,6 +678,16 @@ pub fn run_slideshow_with(
                     continue;
                 }
                 let notify_change = !matches!(command, Control::Status);
+                // Wallpapers shown by these commands count as the user's own
+                // changes in the statistics.
+                let _manual = crate::stats::manual_scope(matches!(
+                    command,
+                    Control::Next
+                        | Control::Previous
+                        | Control::Set(_)
+                        | Control::NextMonitor(_)
+                        | Control::PreviousMonitor(_)
+                ));
                 let mut reloaded = None;
                 let status = if matches!(command, Control::Status) {
                     Some(snapshot(&playback, &collages, &monitors))
@@ -650,25 +731,33 @@ pub fn run_slideshow_with(
                         let new_config =
                             Config::load(&Config::default_path().map_err(|e| e.to_string())?)
                                 .map_err(|e| e.to_string())?;
-                        collages.configure(&new_config);
+                        let collage_changed = collages.configure(&new_config);
                         monitors.configure(&new_config);
                         tracking = MonitorShows::is_configured(&new_config);
                         if tracking {
                             check_monitors(&mut monitors);
                         }
                         let new_target = monitors.shared_target();
-                        playback.reload(
+                        playback.reload_with(
                             &new_config,
                             now,
-                            &|path| show_shared(&collages, &new_target, path, None).map(|_| ()),
+                            &|path, upcoming| {
+                                show_shared_or_remember(&collages, &new_target, path, upcoming)
+                            },
+                            &|path, upcoming| show_shared(&collages, &new_target, path, upcoming),
                             &default_wallpaper_path,
                         )?;
                         // Monitors may have moved between the main slideshow
-                        // and their own folders, so show each one's image again.
+                        // and their own folders, or collage settings may have
+                        // changed, so show each one's image again.
                         let scan_ms = elapsed_ms(started);
-                        if tracking || new_target != target {
-                            reapply_shared(&playback, &new_target, &collages);
-                            monitors.reapply(&monitors.active(), &monitor_again);
+                        if tracking || new_target != target || collage_changed {
+                            reapply_shared(&mut playback, &new_target, &collages);
+                            monitors.reapply_with(
+                                &monitors.active(),
+                                &monitor_reapply,
+                                &monitor_next,
+                            );
                             monitors.apply_colors(monitors.connected(), &show_color);
                         }
                         tracing::info!(
@@ -680,6 +769,10 @@ pub fn run_slideshow_with(
                             commit_mb = commit_mb(),
                             "settings reloaded"
                         );
+                        if playback.show.is_none() {
+                            crate::stats::wallpaper_hidden(Some(crate::stats::MAIN));
+                        }
+                        crate::stats::keep_only(&collection(&playback, &monitors));
                         reloaded = Some(new_config);
                         Ok(if playback.show.is_none() {
                             "No enabled folders; using Windows default wallpaper"
@@ -782,8 +875,8 @@ pub fn run_slideshow_with(
                             monitors = monitors.connected().len(),
                             "connected monitors changed"
                         );
-                        reapply_shared(&playback, &monitors.shared_target(), &collages);
-                        monitors.reapply(&added, &monitor_again);
+                        reapply_shared(&mut playback, &monitors.shared_target(), &collages);
+                        monitors.reapply_with(&added, &monitor_reapply, &monitor_next);
                         monitors.apply_colors(&added, &show_color);
                         changed = true;
                     }
@@ -795,9 +888,15 @@ pub fn run_slideshow_with(
                     let before = collection(&playback, &monitors);
                     let mut updated = false;
                     let target = monitors.shared_target();
-                    match playback.apply_file_changes(&config, &paths, now, &|path| {
-                        show_shared(&collages, &target, path, None).map(|_| ())
-                    }) {
+                    match playback.apply_file_changes_with(
+                        &config,
+                        &paths,
+                        now,
+                        &|path, upcoming| {
+                            show_shared_or_remember(&collages, &target, path, upcoming)
+                        },
+                        &|path, upcoming| show_shared(&collages, &target, path, upcoming),
+                    ) {
                         Ok(true) => {
                             tracing::info!(
                                 paths = paths.len(),
@@ -808,7 +907,7 @@ pub fn run_slideshow_with(
                         Ok(false) => {}
                         Err(error) => tracing::warn!(%error, "could not apply folder changes"),
                     }
-                    if monitors.apply_file_changes(&config, &paths, &monitor_again) {
+                    if monitors.apply_file_changes_with(&config, &paths, &monitor_next) {
                         tracing::info!("monitor collections updated from folder changes");
                         updated = true;
                     }
@@ -827,6 +926,7 @@ pub fn run_slideshow_with(
                     tracing::info!(%wallpaper, "wallpaper changed outside MindsWall; slideshow paused");
                     playback.timer.pause(now);
                     playback.paused_reason = Some(PAUSED_FOR_WINDOWS.to_owned());
+                    crate::stats::wallpaper_hidden(None);
                     changed = true;
                 } else if playback.timer.is_due(now)
                     && let Some(show) = playback.show.as_mut()

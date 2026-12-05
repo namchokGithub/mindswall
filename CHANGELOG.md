@@ -7,6 +7,45 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-05
+
+### Added
+
+- CLI `collage-report` simulates the slideshow on the collection's image
+  sizes and describes the combined wallpapers it would make (layouts, images
+  per wallpaper, cell balance, positions, crop, and common arrangements), to
+  compare layouts and settings with a fixed seed.
+- A left click on the tray icon opens a flyout over the taskbar with the
+  current wallpaper, time to the next change, favorite, Previous, Pause, Next,
+  Shuffle, fit mode, Combine, the change interval, and links to Statistics,
+  Settings, and the window. It uses the app's theme over Windows acrylic and
+  closes on Escape or a click outside; a right click still opens the menu.
+- **Statistics** page (Wallpaper Insights): running time (window and tray),
+  wallpaper changes (automatic and manual) per day or month, unique, most, and
+  longest displayed wallpapers, per-monitor totals, sessions and launches,
+  what the library holds (formats, resolutions, orientations, size, largest
+  image, never displayed images, most used folders), and combined wallpapers
+  by layout with their average time. Statistics stay on this computer in
+  `data\stats.json`; they can be turned off or reset.
+- **Favorites**: up to 500 favorite wallpapers, single images and combined
+  wallpapers (saved as one image in `data\favorites`, so they stay after the
+  cache is cleared). Add them with the heart on Overview, in the Gallery, or
+  in History, from the tray (**Favorite current wallpaper**), or with a new
+  keyboard shortcut that adds or removes the wallpaper on the monitor under
+  the mouse pointer. **Favorites** applies them to every monitor or one.
+
+### Changed
+
+- The color palette follows the MindsWall mascot: a midnight-blue workspace
+  with a sky-blue accent, blue-violet secondary accents, mint for success, and
+  pink for favorites, in both the dark and light themes. The palette is
+  described in [docs/theme.md](docs/theme.md).
+
+### Fixed
+
+- Active Shuffle and Combine tiles in the tray flyout kept dark text on a dark
+  background in the light theme.
+
 ## [1.1.0] - 2026-12-01
 
 ### Added

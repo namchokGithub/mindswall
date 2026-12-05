@@ -1,12 +1,20 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   ArrowLeft,
   ArrowRight,
+  ChartColumn,
   ChevronRight,
   FolderOpen,
+  Heart,
   History,
   Image,
   LayoutGrid,
@@ -41,22 +49,31 @@ import { SnackbarProvider, useSnackbar } from "./Snackbar";
 import { FitModeSelect, IntervalSelect } from "./SettingControls";
 import { LoadingBlock, Spinner } from "./Spinner";
 import { StorageSettings } from "./Storage";
+import { StatisticsPage } from "./Statistics";
+import { FavoritesPage } from "./Favorites";
+import { Flyout } from "./Flyout";
 import "./style.css";
 
 type Folder = { path: string; enabled: boolean; recursive: boolean };
 type ProfileStatus = { active: string | null; changed: boolean };
 type Config = {
   theme: ThemeSetting;
-  collage: { enabled: boolean; gap: number; grid_gap: number; layout: "row" | "mosaic" | "grid" | "adaptive" | "auto" };
+  collage: {
+    enabled: boolean;
+    gap: number;
+    grid_gap: number;
+    layout: "row" | "mosaic" | "grid" | "adaptive" | "auto";
+  };
 } & {
   version: number;
   folders: Folder[];
   interval_seconds: number;
   shuffle: boolean;
   mix_folders: boolean;
+  record_statistics: boolean;
   profiles: { name: string }[];
   active_profile: string | null;
-  hotkeys: { next: string; previous: string; pause: string };
+  hotkeys: { next: string; previous: string; pause: string; favorite: string };
 } & UtilityConfig;
 type Page =
   | "overview"
@@ -64,10 +81,25 @@ type Page =
   | "gallery"
   | "monitors"
   | "history"
+  | "favorites"
+  | "statistics"
   | "profiles"
   | "editor"
   | "settings"
   | "about";
+const PAGES: Page[] = [
+  "overview",
+  "folders",
+  "gallery",
+  "monitors",
+  "history",
+  "favorites",
+  "statistics",
+  "profiles",
+  "editor",
+  "settings",
+  "about",
+];
 type OverviewStatus = {
   state: string;
   current: string | null;
@@ -123,6 +155,7 @@ function App() {
   } | null>(null);
   const [confirm, setConfirm] = useState<Confirmation | null>(null);
   const statusRequest = useRef(0);
+  const mainRef = useRef<HTMLElement>(null);
 
   const refreshStatus = useCallback(async () => {
     const request = ++statusRequest.current;
@@ -204,6 +237,20 @@ function App() {
     )
       .then(keep)
       .catch(() => {});
+    // The favorite shortcut and tray item work without the window; an open
+    // window tells what they did.
+    listen<{ favorite: boolean; name: string }>("favorites-changed", (event) =>
+      setMessage(
+        event.payload.favorite
+          ? `${event.payload.name} added to favorites.`
+          : `${event.payload.name} removed from favorites.`,
+      ),
+    )
+      .then(keep)
+      .catch(() => {});
+    listen<string>("favorites-error", (event) => setError(event.payload))
+      .then(keep)
+      .catch(() => {});
     update();
     return () => {
       active = false;
@@ -211,7 +258,7 @@ function App() {
       document.removeEventListener("visibilitychange", update);
       if (timer !== undefined) window.clearInterval(timer);
     };
-  }, [refreshStatus, setMessage]);
+  }, [refreshStatus, setMessage, setError]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -352,10 +399,39 @@ function App() {
         .catch(() => {});
   }, [config]);
   useEffect(() => applyTheme(config?.theme ?? "system"), [config?.theme]);
+  useLayoutEffect(() => {
+    mainRef.current?.scrollTo(0, 0);
+  }, [page]);
   function navigatePage(next: Page) {
     navigate(next);
     setPage(next);
+    if (next === page) mainRef.current?.scrollTo(0, 0);
   }
+  // The tray flyout opens a page: once when it opened this window, then by
+  // an event while the window is open.
+  const navigateRef = useRef(navigatePage);
+  navigateRef.current = navigatePage;
+  useEffect(() => {
+    const go = (next: unknown) => {
+      if (typeof next === "string" && PAGES.includes(next as Page))
+        navigateRef.current(next as Page);
+    };
+    invoke<string | null>("take_pending_page")
+      .then(go)
+      .catch(() => {});
+    let active = true;
+    let dispose: (() => void) | undefined;
+    listen<string>("navigate", (event) => go(event.payload))
+      .then((unlisten) => {
+        if (active) dispose = unlisten;
+        else unlisten();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      dispose?.();
+    };
+  }, []);
   const running = status === "running";
   const filtersActive =
     config &&
@@ -369,7 +445,9 @@ function App() {
     { id: "monitors", label: "Monitors", icon: Monitor },
     { id: "folders", label: "Folders", icon: FolderOpen },
     { id: "gallery", label: "Gallery", icon: Image },
+    { id: "favorites", label: "Favorites", icon: Heart },
     { id: "history", label: "History", icon: History },
+    { id: "statistics", label: "Statistics", icon: ChartColumn },
     { id: "profiles", label: "Profiles", icon: Layers },
     { id: "editor", label: "Editor", icon: Paintbrush },
     { id: "settings", label: "Settings", icon: Settings },
@@ -411,7 +489,7 @@ function App() {
             <small>Made for your space.</small>
           </div>
         </aside>
-        <main>
+        <main ref={mainRef}>
           <header className="topline" data-tauri-drag-region>
             <span data-tauri-drag-region>YOUR PERSONAL WALLPAPER MANAGER</span>
             {config && config.profiles.length > 0 && (
@@ -456,11 +534,15 @@ function App() {
                         ? "A collection of moments."
                         : page === "history"
                           ? "Take another look."
-                          : page === "monitors"
-                            ? "Your screens."
-                            : page === "about"
-                              ? "A little space of your own."
-                              : "Make it yours."}
+                          : page === "favorites"
+                            ? "The ones you love."
+                            : page === "statistics"
+                              ? "Your wallpaper story."
+                              : page === "monitors"
+                                ? "Your screens."
+                                : page === "about"
+                                  ? "A little space of your own."
+                                  : "Make it yours."}
                 </h1>
                 <p>
                   {page === "overview"
@@ -471,11 +553,15 @@ function App() {
                         ? "Find a favorite for your desktop."
                         : page === "history"
                           ? "Revisit wallpapers you have enjoyed."
-                          : page === "monitors"
-                            ? "Give each display its own view."
-                            : page === "about"
-                              ? "Local, open, and made for your desktop."
-                              : "Set the rhythm that feels right for you."}
+                          : page === "favorites"
+                            ? "Keep your best wallpapers close."
+                            : page === "statistics"
+                              ? "See how your desktop has changed over time."
+                              : page === "monitors"
+                                ? "Give each display its own view."
+                                : page === "about"
+                                  ? "Local, open, and made for your desktop."
+                                  : "Set the rhythm that feels right for you."}
                 </p>
               </div>
               <span className={`status ${status}`}>
@@ -855,6 +941,19 @@ function App() {
                 {page === "history" && (
                   <HistoryPage names={config.monitor_names} />
                 )}
+                {page === "favorites" && (
+                  <FavoritesPage names={config.monitor_names} busy={busy} />
+                )}
+                {page === "statistics" && (
+                  <StatisticsPage
+                    enabled={config.record_statistics}
+                    names={config.monitor_names}
+                    busy={busy}
+                    setEnabled={(record_statistics) =>
+                      save({ ...config, record_statistics })
+                    }
+                  />
+                )}
                 {page === "monitors" && (
                   <MonitorsPage
                     config={config}
@@ -998,7 +1097,7 @@ function App() {
           </div>
           <footer>
             MINDSWALL <span>•</span> A LITTLE SPACE OF YOUR OWN{" "}
-            <span className="footer-version">VERSION 1.1.0</span>
+            <span className="footer-version">VERSION 1.2.0</span>
           </footer>
         </main>
       </div>
@@ -1244,7 +1343,7 @@ function UtilitySettings({
                     ? "Two to six images chosen because their shapes fit together, filling the whole screen in balanced cells. Each image may lose up to 15% at its edges."
                     : config.collage.layout === "auto"
                       ? "Picks the layout that suits each image best. An image that fits the screen is shown as it is, and one that combines with nothing is shown over a blurred copy of itself instead of empty bars."
-                    : "Portrait, square, and other images in up to three rows that fill the screen."}
+                      : "Portrait, square, and other images in up to three rows that fill the screen."}
             </small>
           </div>
           <Select
@@ -1267,20 +1366,30 @@ function UtilitySettings({
           <div>
             <strong>Space between images</strong>
             <small>
-              {config.collage.layout === "grid" || config.collage.layout === "adaptive" || config.collage.layout === "auto"
+              {config.collage.layout === "grid" ||
+              config.collage.layout === "adaptive" ||
+              config.collage.layout === "auto"
                 ? "For the gapless layouts (Grid, Adaptive Mosaic, and Auto when it fills the screen); none by default. Justified keeps its own setting."
                 : "Used when images are combined."}
             </small>
           </div>
           <Select
             label="Space between combined images"
-            value={config.collage.layout === "grid" || config.collage.layout === "adaptive" || config.collage.layout === "auto" ? config.collage.grid_gap : config.collage.gap}
+            value={
+              config.collage.layout === "grid" ||
+              config.collage.layout === "adaptive" ||
+              config.collage.layout === "auto"
+                ? config.collage.grid_gap
+                : config.collage.gap
+            }
             disabled={busy || !config.collage.enabled}
             onChange={(gap) =>
               save({
                 ...config,
                 collage:
-                  config.collage.layout === "grid" || config.collage.layout === "adaptive" || config.collage.layout === "auto"
+                  config.collage.layout === "grid" ||
+                  config.collage.layout === "adaptive" ||
+                  config.collage.layout === "auto"
                     ? { ...config.collage, grid_gap: gap }
                     : { ...config.collage, gap },
               })
@@ -1310,10 +1419,18 @@ function UtilitySettings({
   );
 }
 
+// The tray flyout loads the same page with `?view=flyout`.
+const isFlyout =
+  new URLSearchParams(window.location.search).get("view") === "flyout";
+
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <SnackbarProvider>
-      <App />
-    </SnackbarProvider>
+    {isFlyout ? (
+      <Flyout />
+    ) : (
+      <SnackbarProvider>
+        <App />
+      </SnackbarProvider>
+    )}
   </React.StrictMode>,
 );

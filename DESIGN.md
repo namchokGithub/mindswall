@@ -4,8 +4,9 @@ MindsWall is a quiet desktop utility for managing a personal wallpaper collectio
 The interface should stay out of the way of the images, use clear English labels,
 and make the current slideshow state easy to understand at a glance.
 
-- Use a dark charcoal workspace with muted lavender accents, soft borders, and
-  generous spacing, following the supplied overview prototype.
+- Use a midnight-blue workspace with a sky-blue accent taken from the mascot,
+  blue-violet secondary accents, soft borders, and generous spacing. Colors
+  come from the role-named tokens described in `docs/theme.md`.
 - Use the system UI font and consistent shared controls; reserve bright accents
   for the primary action, focus indicators, and active navigation.
 - Use the MindsWall mascot from `src/images/` for the app identity and icons.
