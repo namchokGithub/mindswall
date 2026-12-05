@@ -32,6 +32,18 @@ All notable changes to MindsWall are recorded here. The format follows
   keyboard shortcut that adds or removes the wallpaper on the monitor under
   the mouse pointer. **Favorites** applies them to every monitor or one.
 
+### Changed
+
+- The color palette follows the MindsWall mascot: a midnight-blue workspace
+  with a sky-blue accent, blue-violet secondary accents, mint for success, and
+  pink for favorites, in both the dark and light themes. The palette is
+  described in [docs/theme.md](docs/theme.md).
+
+### Fixed
+
+- Active Shuffle and Combine tiles in the tray flyout kept dark text on a dark
+  background in the light theme.
+
 ## [1.1.0] - 2026-12-01
 
 ### Added
