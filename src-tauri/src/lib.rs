@@ -171,6 +171,56 @@ mod tests {
     }
 
     #[test]
+    fn favorite_paths_include_originals_and_saved_combined_wallpaper() {
+        let dir = PathBuf::from("data/favorites");
+        let single = mindswall_core::favorites::Favorite {
+            id: "1".into(),
+            path: PathBuf::from("wallpapers/a.jpg"),
+            combined: Vec::new(),
+            file: None,
+            added: 0,
+        };
+        assert!(favorite_contains_path(
+            &single,
+            Some(&dir),
+            std::path::Path::new("wallpapers/a.jpg")
+        ));
+        assert!(!favorite_contains_path(
+            &single,
+            Some(&dir),
+            std::path::Path::new("wallpapers/other.jpg")
+        ));
+
+        let combined = mindswall_core::favorites::Favorite {
+            id: "2".into(),
+            path: PathBuf::from("wallpapers/b.jpg"),
+            combined: vec![PathBuf::from("wallpapers/c.jpg")],
+            file: Some("saved.png".into()),
+            added: 0,
+        };
+        assert!(favorite_contains_path(
+            &combined,
+            Some(&dir),
+            std::path::Path::new("wallpapers/b.jpg")
+        ));
+        assert!(favorite_contains_path(
+            &combined,
+            Some(&dir),
+            std::path::Path::new("wallpapers/c.jpg")
+        ));
+        assert!(favorite_contains_path(
+            &combined,
+            Some(&dir),
+            &dir.join("saved.png")
+        ));
+        assert!(!favorite_contains_path(
+            &combined,
+            Some(&dir),
+            std::path::Path::new("wallpapers/other.jpg")
+        ));
+    }
+
+    #[test]
     fn folder_paths_include_profiles_and_grants_are_exact() {
         use mindswall_core::config::{Folder, Profile, ProfileSettings};
         let folder = |path: &str| Folder {
@@ -734,7 +784,8 @@ async fn history_thumbnail(path: PathBuf) -> Result<tauri::ipc::Response, String
     .map(tauri::ipc::Response::new)
 }
 
-/// Gallery commands accept images in the current collection or exclusions.
+/// Gallery commands accept images in the current collection, exclusions,
+/// currently shown wallpapers, or saved favorites.
 fn gallery_image(gallery: &Mutex<Vec<PathBuf>>, path: &std::path::Path) -> Result<(), String> {
     // Release the gallery lock before reading the config or asking the
     // slideshow, which can take a while, so other gallery commands do not wait.
@@ -743,10 +794,34 @@ fn gallery_image(gallery: &Mutex<Vec<PathBuf>>, path: &std::path::Path) -> Resul
         .map_err(|e| e.to_string())?
         .iter()
         .any(|image| image == path);
-    if !listed && !get_config()?.excluded.iter().any(|image| image == path) && !is_shown(path) {
+    if !listed
+        && !get_config()?.excluded.iter().any(|image| image == path)
+        && !is_shown(path)
+        && !is_favorite(path)
+    {
         return Err("Image is not in the current collection".into());
     }
     Ok(())
+}
+
+/// Whether `favorite` references `path`, either as its saved wallpaper file or
+/// as one of the original images in a combined wallpaper.
+fn favorite_contains_path(
+    favorite: &mindswall_core::favorites::Favorite,
+    dir: Option<&std::path::Path>,
+    path: &std::path::Path,
+) -> bool {
+    favorite.path == path
+        || favorite.combined.iter().any(|image| image == path)
+        || dir.is_some_and(|dir| favorite.wallpaper(dir) == path)
+}
+
+/// Whether `path` belongs to a saved favorite.
+fn is_favorite(path: &std::path::Path) -> bool {
+    let dir = mindswall_core::favorites::dir();
+    mindswall_core::favorites::list()
+        .iter()
+        .any(|favorite| favorite_contains_path(favorite, dir.as_deref(), path))
 }
 
 /// Whether the running slideshow shows `path` now, on the main slideshow or
