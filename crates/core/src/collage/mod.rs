@@ -418,10 +418,11 @@ fn grid_shape(nodes: &[Node], ratios: &[f64], node: u32) -> f64 {
 ///
 /// Every way to split the monitor into cells for `first` and up to four of
 /// the first usable candidates is tried. Stretching a layout to the monitor
-/// crops each image by the same share, so the layout whose shape is closest
-/// to the monitor's crops least; it must stay within [`MAX_GRID_CROP`].
-/// Larger, evenly sized cells and fewer images win near ties, and no image is
-/// enlarged more than twice. An image that already fits the monitor is shown
+/// crops each image by the same share, which must stay within
+/// [`MAX_GRID_CROP`]. A little crop is free, so evenly sized cells win over
+/// one large image beside small ones; more crop, uneven cells, and more
+/// images cost more, and no image is enlarged more than twice. The chosen
+/// layout may be mirrored, depending on the images. An image that already fits the monitor is shown
 /// alone; when no layout is close enough, the Justified layout is used instead.
 pub fn plan_grid(
     first: (u32, u32),
@@ -470,8 +471,13 @@ pub fn plan_grid(
         if enlarged {
             continue;
         }
-        let extra = mask.count_ones() as f64 - 1.0;
-        let score = -crop - 0.03 * (largest / smallest).ln() - IMAGE_COST * extra;
+        // As in the Adaptive Mosaic: a little crop is free, cells of uneven
+        // size cost more, and so does each image beyond four.
+        let images = mask.count_ones() as f64;
+        let score = -0.15 * adaptive::crop_cost(crop)
+            - 0.10 * adaptive::balance_cost(largest / smallest)
+            - IMAGE_COST * (images - 1.0)
+            - 0.03 * (images - 4.0).max(0.0);
         if best.as_ref().is_none_or(|best| score > best.0) {
             best = Some((score, node, crop));
         }
@@ -483,8 +489,13 @@ pub fn plan_grid(
     grid_cells(&nodes, &ratios, node, (0.0, 0.0, width, height), &mut cells);
     // The first image's tile comes first, then the companions in their order.
     cells.sort_by_key(|cell| cell.0);
+    let variety = adaptive::variety(first, candidates.iter().map(|(path, _)| path));
     let tiles = cells_to_tiles(
-        cells.iter().map(|&(_, x, y, w, h)| (x, y, w, h)),
+        adaptive::mirror(
+            cells.iter().map(|&(_, x, y, w, h)| (x, y, w, h)),
+            (width, height),
+            variety,
+        ),
         (width, height),
         gap,
     );

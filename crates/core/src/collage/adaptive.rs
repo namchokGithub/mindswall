@@ -29,6 +29,67 @@ const BANDS: usize = 68;
 pub const RECENT_LAYOUTS: usize = 5;
 /// How far the splits may be moved toward even cells, as shares of the way.
 const RELAX_STEPS: [f64; 3] = [0.0, 0.5, 1.0];
+/// Crop up to this share of an image costs nothing; beyond it the cost
+/// grows to the limit ([`MAX_GRID_CROP`]). Spending a little crop on evenly
+/// sized cells looks better than one large image beside small ones.
+pub(super) const FREE_CROP: f64 = 0.05;
+/// The largest cell may be this many times the smallest for free; the
+/// balance cost is full at [`WORST_BALANCE`].
+const FREE_BALANCE: f64 = 1.5;
+const WORST_BALANCE: f64 = 6.0;
+/// Layouts with more images than this cost [`EXTRA_IMAGE`] for each one.
+const PREFERRED_IMAGES: usize = 4;
+const EXTRA_IMAGE: f64 = 0.04;
+/// Layouts within this of the best score are equally good; the images
+/// decide which one is shown, so the same shapes do not always look alike.
+const NEAR_BEST: f64 = 0.03;
+
+/// The cost of cropping `crop` of an image, from 0 to 1; see [`FREE_CROP`].
+pub(super) fn crop_cost(crop: f64) -> f64 {
+    ((crop - FREE_CROP) / (MAX_GRID_CROP - FREE_CROP))
+        .clamp(0.0, 1.0)
+        .powi(2)
+}
+
+/// The cost of the largest cell being `ratio` times the smallest, from 0
+/// to 1; see [`FREE_BALANCE`].
+pub(super) fn balance_cost(ratio: f64) -> f64 {
+    ((ratio.ln() - FREE_BALANCE.ln()) / (WORST_BALANCE.ln() - FREE_BALANCE.ln())).clamp(0.0, 1.0)
+}
+
+/// A number from the images, to pick among equally good layouts and to
+/// mirror them, so the choice varies with the images but repeats for the
+/// same ones.
+pub(super) fn variety<'a>(first: (u32, u32), paths: impl IntoIterator<Item = &'a PathBuf>) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    first.hash(&mut hasher);
+    for path in paths {
+        path.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+/// Mirror cells `(x, y, width, height)` across the monitor, left to right
+/// when bit 32 of `variety` is set and top to bottom when bit 33 is, so the
+/// first image is not always at the top left.
+pub(super) fn mirror(
+    cells: impl Iterator<Item = (f64, f64, f64, f64)>,
+    (width, height): (f64, f64),
+    variety: u64,
+) -> Vec<(f64, f64, f64, f64)> {
+    let (across, down) = (variety >> 32 & 1 == 1, variety >> 33 & 1 == 1);
+    cells
+        .map(|(x, y, w, h)| {
+            (
+                if across { width - x - w } else { x },
+                if down { height - y - h } else { y },
+                w,
+                h,
+            )
+        })
+        .collect()
+}
 
 /// The share of an image lost when it is cropped to fill a slot.
 pub fn crop_loss(image_ratio: f64, slot_ratio: f64) -> f64 {
@@ -100,7 +161,25 @@ impl Tree {
         }
     }
 
+    /// The arrangement without its images and ignoring which side each part
+    /// is on, so a mirrored arrangement counts as the same one.
+    fn shape_signature(&self) -> String {
+        match self {
+            Tree::Leaf(_) => "L".into(),
+            Tree::Split {
+                vertical,
+                first,
+                second,
+            } => {
+                let (a, b) = (first.shape_signature(), second.shape_signature());
+                let (a, b) = if a <= b { (a, b) } else { (b, a) };
+                format!("{}({a},{b})", if *vertical { 'V' } else { 'H' })
+            }
+        }
+    }
+
     /// The arrangement without its images, such as `V(L,H(L,L))`.
+    #[cfg(test)]
     fn signature(&self) -> String {
         match self {
             Tree::Leaf(_) => "L".into(),
@@ -284,6 +363,7 @@ fn place(
 /// when it breaks a hard limit (too much crop, too small a cell, or an image
 /// enlarged more than twice).
 fn penalty(cells: &[Cell], sizes: &[(u32, u32)], area: f64, repeated: bool) -> Option<f64> {
+    // The costs below are 0 to 1 each.
     let clamp = |value: f64| value.clamp(0.0, 1.0);
     let count = cells.len() as f64;
     let mut crop_sum = 0.0;
@@ -306,8 +386,8 @@ fn penalty(cells: &[Cell], sizes: &[(u32, u32)], area: f64, repeated: bool) -> O
         if scale > MAX_UPSCALE {
             return None;
         }
-        crop_sum += cell.crop;
-        crop_max = crop_max.max(cell.crop);
+        crop_sum += crop_cost(cell.crop);
+        crop_max = crop_max.max(crop_cost(cell.crop));
         resolution += clamp((scale - 1.0) / (MAX_UPSCALE - 1.0));
         // Narrow cells (beyond 2:1, worst at 4:1) and small cells (below
         // 12% of the monitor, worst at the 5% limit) look awkward.
@@ -318,14 +398,20 @@ fn penalty(cells: &[Cell], sizes: &[(u32, u32)], area: f64, repeated: bool) -> O
         smallest = smallest.min(share);
         largest = largest.max(share);
     }
-    let crop = clamp((0.5 * crop_sum / count + 0.5 * crop_max) / MAX_GRID_CROP);
-    // Up to twice the size of the smallest cell is free; asymmetry beyond
-    // that costs more up to twelve times.
-    let balance = clamp(((largest / smallest).ln() - 2f64.ln()) / (12f64.ln() - 2f64.ln()));
+    let crop = 0.5 * crop_sum / count + 0.5 * crop_max;
+    let balance = balance_cost(largest / smallest);
     let resolution = resolution / count;
     let geometry = geometry / count;
     let repetition = if repeated { 1.0 } else { 0.0 };
-    Some(crop * 0.50 + balance * 0.20 + resolution * 0.15 + geometry * 0.10 + repetition * 0.05)
+    let extra = cells.len().saturating_sub(PREFERRED_IMAGES) as f64;
+    Some(
+        crop * 0.30
+            + balance * 0.35
+            + resolution * 0.10
+            + geometry * 0.10
+            + repetition * 0.15
+            + extra * EXTRA_IMAGE,
+    )
 }
 
 /// Choose two to six images, `first` among them, and arrange them to fill
@@ -385,7 +471,9 @@ pub fn plan_adaptive(
         .collect();
     let ratios: Vec<f64> = sizes.iter().map(|&size| ratio(size)).collect();
     let table = layouts(&ratios);
-    let mut best: Option<(f64, Vec<Cell>, String)> = None;
+    // Every layout within [`NEAR_BEST`] of the best score so far.
+    let mut near: Vec<(f64, Vec<Cell>, String)> = Vec::new();
+    let mut best_score = f64::INFINITY;
     for (set, options) in table.iter().enumerate() {
         if set & 1 == 0 || set.count_ones() < 2 {
             continue;
@@ -396,7 +484,7 @@ pub fn plan_adaptive(
                 continue;
             }
             let layout = tree(&table, set, index);
-            let signature = layout.signature();
+            let signature = layout.shape_signature();
             let repeated = recent.contains(&signature);
             let distortion = screen / option.shape;
             for relax in RELAX_STEPS {
@@ -412,21 +500,33 @@ pub fn plan_adaptive(
                 let Some(score) = penalty(&cells, &sizes, width * height, repeated) else {
                     continue;
                 };
-                if best.as_ref().is_none_or(|best| score < best.0) {
-                    best = Some((score, cells, signature.clone()));
+                if score <= best_score + NEAR_BEST {
+                    if score < best_score {
+                        best_score = score;
+                        near.retain(|option| option.0 <= best_score + NEAR_BEST);
+                    }
+                    near.push((score, cells, signature.clone()));
                 }
             }
         }
     }
-    let Some((score, mut cells, signature)) = best else {
+    if near.is_empty() {
         return super::plan_grid(first, all, target, gap);
-    };
+    }
+    near.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.2.cmp(&b.2)));
+    let variety = variety(first, pool.iter().map(|(path, _)| path));
+    let pick = (variety % near.len() as u64) as usize;
+    let (score, mut cells, signature) = near.swap_remove(pick);
     // The first image's tile comes first, then the companions in order.
     cells.sort_by_key(|cell| cell.item);
     let tiles = cells_to_tiles(
-        cells
-            .iter()
-            .map(|cell| (cell.x, cell.y, cell.width, cell.height)),
+        mirror(
+            cells
+                .iter()
+                .map(|cell| (cell.x, cell.y, cell.width, cell.height)),
+            (width, height),
+            variety,
+        ),
         (width, height),
         gap,
     );
@@ -454,6 +554,50 @@ mod tests {
         assert!((crop_loss(0.75, 0.80) - 0.0625).abs() < 1e-9);
         assert_eq!(crop_loss(1.5, 1.5), 0.0);
         assert!((crop_loss(2.0, 1.0) - 0.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_little_crop_is_free_and_uneven_cells_cost() {
+        assert_eq!(crop_cost(0.03), 0.0);
+        assert!(crop_cost(0.10) > 0.0 && crop_cost(0.10) < crop_cost(0.14));
+        assert_eq!(crop_cost(0.20), 1.0);
+        assert_eq!(balance_cost(1.4), 0.0);
+        assert!(balance_cost(4.0) > 0.5);
+        assert_eq!(balance_cost(10.0), 1.0);
+    }
+
+    #[test]
+    fn mirroring_keeps_cells_on_the_monitor() {
+        let cells = [(0.0, 0.0, 600.0, 1080.0), (600.0, 0.0, 1320.0, 540.0)];
+        let across = mirror(cells.into_iter(), (1920.0, 1080.0), 1 << 32);
+        assert_eq!(across[0], (1320.0, 0.0, 600.0, 1080.0));
+        assert_eq!(across[1], (0.0, 0.0, 1320.0, 540.0));
+        let down = mirror(cells.into_iter(), (1920.0, 1080.0), 1 << 33);
+        assert_eq!(down[1], (600.0, 540.0, 1320.0, 540.0));
+        assert_eq!(mirror(cells.into_iter(), (1920.0, 1080.0), 0), cells);
+    }
+
+    #[test]
+    fn portraits_get_even_cells_rather_than_one_large_image() {
+        // Three 2:3 portraits across a 16:9 monitor crop about 11% each,
+        // which beats one large portrait beside a column of small ones.
+        let candidates: Vec<(PathBuf, (u32, u32))> = (0..12)
+            .map(|index| (PathBuf::from(format!("{index}.jpg")), (1200, 1800)))
+            .collect();
+        let plan = plan_adaptive((1200, 1800), candidates, (2560, 1440), 0, &[]).unwrap();
+        let areas: Vec<u32> = plan
+            .tiles
+            .iter()
+            .map(|tile| tile.width * tile.height)
+            .collect();
+        let (largest, smallest) = (*areas.iter().max().unwrap(), *areas.iter().min().unwrap());
+        assert!(
+            f64::from(largest) / f64::from(smallest) < 1.5,
+            "{:?}",
+            plan.tiles
+        );
+        let covered: u32 = areas.iter().sum();
+        assert_eq!(covered, 2560 * 1440);
     }
 
     #[test]

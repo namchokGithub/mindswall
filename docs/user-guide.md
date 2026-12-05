@@ -222,11 +222,14 @@ choices under **Combine layout** (`collage.layout`):
 - **Grid (v3)** (`grid`): like the Windows lock screen, images fill the whole
   monitor with no empty space. MindsWall tries every way to split the monitor
   into cells for the image and up to four of the next eight in the cycle,
-  side by side or one above the other, and picks the split whose shape is
-  closest to the monitor, so each image is cropped as little as possible
-  (never more than 15% of its width or height; portrait images keep more of
-  their top). Larger, evenly sized cells and fewer images win near ties, and
-  no image is enlarged more than twice. An image that already fits the
+  side by side or one above the other. Stretching a split to the monitor
+  crops every image by the same share, never more than 15% of its width or
+  height (portrait images keep more of their top). Up to 5% of crop is
+  free, so evenly sized cells win over one large image beside small ones;
+  beyond that, more crop, uneven cells, and each extra image (more so beyond
+  four) cost more, and no image is enlarged more than twice. The chosen
+  split may be mirrored left to right or top to bottom, depending on the
+  images, so the first image is not always at the top left. An image that already fits the
   monitor is shown as it is, and one that fits within the crop limit may fill
   it alone. When no split is close enough, the Justified layout is used for that
   image. Its gap (`collage.grid_gap`) is 0 by default.
@@ -237,9 +240,15 @@ choices under **Combine layout** (`collage.layout`):
   split the monitor recursively side by side or one above the other (a BSP
   tree), with split ratios from the images' shapes; the splits may then move
   toward evenly sized cells as long as no image loses more than 15%. Each
-  layout gets a penalty: crop 50%, balance 20%, resolution (enlargement) 15%,
-  cell shape 10%, and 5% when its arrangement is one of the last five used;
-  the lowest wins. Portrait images keep more of their top. When nothing fits,
+  layout gets a penalty: balance 35% (free up to the largest cell being 1.5
+  times the smallest, full at 6 times), crop 30% (free up to 5%, then rising
+  to the 15% limit), repetition 15% when its arrangement, mirrored or not, is
+  one of the last five used, resolution (enlargement) 10%, cell shape 10%,
+  and a little more for each image beyond four. Layouts within a small margin
+  of the lowest penalty count as equally good, and the images decide which
+  one is shown and whether it is mirrored left to right or top to bottom, so
+  the first image is not always at the top left and similar images do not
+  always get the same arrangement. Portrait images keep more of their top. When nothing fits,
   Grid (v3) is tried, then Justified (v2). It shares Grid's gap
   (`collage.grid_gap`, 0 by default). Images chosen from further ahead count
   as shown, so the cycle still has no repeats, but the shuffle order (and
