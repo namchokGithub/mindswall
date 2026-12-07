@@ -7,6 +7,19 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-07
+
+### Changed
+
+- Grid (v3) and Adaptive Mosaic (v4) prefer evenly sized cells over one large
+  image beside small ones: up to 5% of crop is free (the 15% limit stays),
+  uneven cells and images beyond four cost more, and the layout may be
+  mirrored, so the first image is no longer always at the top left. On a
+  simulated collection with 70% portrait images, v4's median largest-to-
+  smallest cell went from 3.1x to 1.8x, wallpapers of six images from 32% to
+  11%, and the median largest crop from 0.7% to 6.9%; every wallpaper still
+  fills the screen.
+
 ## [1.2.0] - 2026-12-05
 
 ### Added

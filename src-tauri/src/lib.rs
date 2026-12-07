@@ -20,6 +20,33 @@ use tauri::{
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_notification::NotificationExt;
+
+/// Whether the main window is closed, hidden, or minimized, so the user cannot
+/// see in-window status or error messages.
+fn is_in_tray(app: &tauri::AppHandle) -> bool {
+    match app.get_webview_window("main") {
+        None => true,
+        Some(window) => {
+            !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false)
+        }
+    }
+}
+
+/// Show a desktop notification. Failures are logged and ignored so a missing or
+/// blocked notification service never interrupts the slideshow or tray.
+fn notify_user(app: &tauri::AppHandle, title: &str, body: impl Into<String>) {
+    if let Err(error) = app.notification().builder().title(title).body(body).show() {
+        eprintln!("Could not show notification: {error}");
+    }
+}
+
+/// Show a desktop notification only when the main window is not visible.
+fn notify_when_in_tray(app: &tauri::AppHandle, title: &str, body: impl Into<String>) {
+    if is_in_tray(app) {
+        notify_user(app, title, body);
+    }
+}
 
 #[derive(Default)]
 struct HotkeyState {
@@ -1051,6 +1078,7 @@ fn favorite_under_cursor(app: &tauri::AppHandle) {
         }
         Err(error) => {
             eprintln!("Could not change favorites: {error}");
+            notify_when_in_tray(app, "Could not update favorites", &error);
             let _ = app.emit("favorites-error", error);
         }
     }
@@ -1675,9 +1703,21 @@ fn start_service_inner(
     *error.lock().map_err(|e| e.to_string())? = None;
     std::thread::spawn(move || {
         // Tell the UI about every change so it does not need to poll a
-        // slideshow that this app runs.
+        // slideshow that this app runs. Notify once when Windows takes over the
+        // wallpaper while the app is in the tray so the pause is not silent.
+        let notified_external_pause = AtomicBool::new(false);
         let notify = |status: &ipc::PlaybackStatus, change: Change| {
             let _ = app.emit("slideshow-changed", status);
+            let external_pause = status.paused_reason.is_some();
+            if external_pause && !notified_external_pause.swap(true, Ordering::Relaxed) {
+                notify_when_in_tray(
+                    &app,
+                    "Slideshow paused",
+                    "Wallpaper was changed in Windows. Open MindsWall or use the tray to resume.",
+                );
+            } else if !external_pause {
+                notified_external_pause.store(false, Ordering::Relaxed);
+            }
             if let Change::Collection { added, removed } = change {
                 // Folder counts and the gallery are not part of the status.
                 let _ = app.emit(
@@ -1695,10 +1735,12 @@ fn start_service_inner(
             resume,
             ..Default::default()
         };
-        if let Err(e) = mindswall_core::service::run_slideshow_with(options, notify)
-            && let Ok(mut slot) = error.lock()
-        {
-            *slot = Some(e.to_string());
+        if let Err(e) = mindswall_core::service::run_slideshow_with(options, notify) {
+            let message = e.to_string();
+            if let Ok(mut slot) = error.lock() {
+                *slot = Some(message.clone());
+            }
+            notify_when_in_tray(&app, "Slideshow stopped", message);
         }
         starting.store(false, Ordering::SeqCst);
     });
@@ -2143,6 +2185,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -2296,6 +2339,7 @@ pub fn run() {
                                 });
                                 if let Err(error) = result {
                                     eprintln!("Could not change the interval: {error}");
+                                    notify_user(&handle, "Could not change interval", error);
                                 }
                                 refresh_tray(&handle);
                                 let _ = handle.emit("config-changed", ());
@@ -2313,6 +2357,7 @@ pub fn run() {
                                 {
                                     if let Err(error) = apply_profile_inner(profile.name.clone()) {
                                         eprintln!("Could not apply profile: {error}");
+                                        notify_user(&handle, "Could not apply profile", error);
                                     }
                                     refresh_tray(&handle);
                                     let _ = handle.emit("config-changed", ());
@@ -2328,8 +2373,17 @@ pub fn run() {
                             _ => None,
                         };
                         if let Some(command) = command {
-                            std::thread::spawn(move || {
-                                let _ = ipc::send(command);
+                            let handle = app.clone();
+                            std::thread::spawn(move || match ipc::send(command) {
+                                Ok(response) if !response.ok => {
+                                    eprintln!("Tray command failed: {}", response.message);
+                                    notify_user(&handle, "Slideshow error", response.message);
+                                }
+                                Err(error) => {
+                                    eprintln!("Tray command failed: {error}");
+                                    notify_user(&handle, "Slideshow error", error.to_string());
+                                }
+                                Ok(_) => {}
                             });
                         }
                     }
