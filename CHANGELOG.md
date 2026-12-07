@@ -7,6 +7,8 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-07
+
 ### Changed
 
 - Grid (v3) and Adaptive Mosaic (v4) prefer evenly sized cells over one large
