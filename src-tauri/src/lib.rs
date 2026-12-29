@@ -1569,6 +1569,7 @@ fn control_inner(action: &str) -> Result<String, String> {
         "resume" => Command::Resume,
         "status" => Command::Status,
         "reload" => Command::Reload,
+        "new_cycle" => Command::NewCycle,
         _ => return Err("Unknown action".into()),
     };
     let response = ipc::send(command).map_err(|e| e.to_string())?;

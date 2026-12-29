@@ -184,6 +184,14 @@ impl MonitorShows {
         }
     }
 
+    /// End the cycle of every per-monitor slideshow; see
+    /// [`Slideshow::new_cycle`].
+    pub fn new_cycle(&mut self) {
+        for show in self.shows.values_mut() {
+            show.new_cycle();
+        }
+    }
+
     /// Every image of the per-monitor slideshows; an image in several of
     /// them is listed once per slideshow.
     pub fn images(&self) -> impl Iterator<Item = &PathBuf> {

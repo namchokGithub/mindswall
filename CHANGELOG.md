@@ -7,6 +7,12 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Overview** > **Start a new cycle** (and CLI `new-cycle`) ends the current
+  cycle of every slideshow and changes the wallpaper, so images already shown
+  can appear again; the new cycle is saved at once.
+
 ### Changed
 
 - **History** shows each wallpaper once: showing or applying a wallpaper again

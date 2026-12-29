@@ -27,6 +27,8 @@ enum Command {
     Pause,
     Resume,
     Status,
+    /// Start a new cycle: images already shown can appear again.
+    NewCycle,
     Config {
         #[command(subcommand)]
         command: ConfigCommand,
@@ -93,6 +95,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 Command::Pause => Control::Pause,
                 Command::Resume => Control::Resume,
                 Command::Status => Control::Status,
+                Command::NewCycle => Control::NewCycle,
                 _ => unreachable!(),
             };
             let response = ipc::send(control)?;

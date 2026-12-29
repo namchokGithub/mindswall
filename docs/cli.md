@@ -40,8 +40,12 @@ mindswall next
 mindswall previous
 mindswall pause
 mindswall resume
+mindswall new-cycle
 mindswall config show
 ```
+
+`new-cycle` ends the current cycle of every slideshow and shows the first image
+of a new one, so images already shown can appear again.
 
 Press Ctrl+C to stop. When the desktop app starts its slideshow while `run` is
 active, the CLI prints a message and exits, and the app continues with the

@@ -16,6 +16,9 @@ pub enum Command {
     /// Go back to the previous image on one connected monitor that runs its
     /// own slideshow.
     PreviousMonitor(String),
+    /// End the current cycle of every slideshow and show the first image of
+    /// a new one, so images already shown can appear again.
+    NewCycle,
     /// Ask a slideshow started from the CLI to stop so the desktop app can
     /// take over. The response carries the status to continue from.
     Handoff,

@@ -25,6 +25,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  RotateCcw,
   Settings,
   Trash2,
   ExternalLink,
@@ -130,6 +131,7 @@ function App() {
   const { setError, setNotice: setMessage, navigate } = useSnackbar(page);
   const [busy, setBusy] = useState(false);
   const rescan = useRefresh(() => act("reload"));
+  const newCycle = useRefresh(() => act("new_cycle"));
   const [autostart, setAutostart] = useState(false);
   const [counts, setCounts] = useState<Record<string, number | string>>({});
   // Bumped when the folder watcher changes the collection, so folder counts
@@ -337,6 +339,8 @@ function App() {
       await refreshStatus();
       if (action === "reload")
         setMessage("Collection rescanned. New images join the current cycle.");
+      if (action === "new_cycle")
+        setMessage("New cycle started. Images already shown can appear again.");
     } catch (e) {
       setError(String(e));
     } finally {
@@ -637,6 +641,21 @@ function App() {
                             <RefreshCw size={14} />
                           )}{" "}
                           Rescan collection
+                        </button>
+                      )}
+                      {status !== "stopped" && (
+                        <button
+                          className="text-link"
+                          disabled={busy || newCycle.running}
+                          aria-busy={newCycle.running}
+                          onClick={newCycle.run}
+                          title="Shuffles every image again, including those already shown, and changes the wallpaper">
+                          {newCycle.running ? (
+                            <Spinner size="small" />
+                          ) : (
+                            <RotateCcw size={14} />
+                          )}{" "}
+                          Start a new cycle
                         </button>
                       )}
                     </div>

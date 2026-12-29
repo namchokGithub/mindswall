@@ -92,6 +92,9 @@ renamed images update the collection about two seconds after the last change,
 without a full rescan, and new images join the current cycle. Files still
 being copied are picked up by a later change. An open window shows how many
 images were added or removed. **Rescan collection** forces a full rescan.
+**Start a new cycle** ends the current cycle of the main slideshow and of every
+display with its own folders, changes the wallpaper, and shuffles every image
+again, so images already shown can appear again; Previous still goes back.
 Saving settings keeps the current cycle; the wallpaper changes only when the
 current image leaves the collection or the fit mode changes. Images that
 cannot be applied, such as deleted files, are skipped.

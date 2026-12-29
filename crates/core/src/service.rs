@@ -678,6 +678,9 @@ pub fn run_slideshow_with(
                     continue;
                 }
                 let notify_change = !matches!(command, Control::Status);
+                // A new cycle is saved at once, so a restart does not bring
+                // back the old one.
+                let save_now = matches!(command, Control::NewCycle);
                 // Wallpapers shown by these commands count as the user's own
                 // changes in the statistics.
                 let _manual = crate::stats::manual_scope(matches!(
@@ -687,6 +690,7 @@ pub fn run_slideshow_with(
                         | Control::Set(_)
                         | Control::NextMonitor(_)
                         | Control::PreviousMonitor(_)
+                        | Control::NewCycle
                 ));
                 let mut reloaded = None;
                 let status = if matches!(command, Control::Status) {
@@ -823,6 +827,29 @@ pub fn run_slideshow_with(
                         },
                         None => Err("No enabled folders".into()),
                     },
+                    Control::NewCycle => match playback.show.as_mut() {
+                        Some(show) => {
+                            show.new_cycle();
+                            monitors.new_cycle();
+                            let result = show
+                                .next_available_with(|path, upcoming| {
+                                    show_shared(&collages, &target, path, upcoming)
+                                })
+                                .map(|_| "new cycle started".to_owned());
+                            monitors.advance_with(&monitor_next);
+                            playback.timer.reset(now);
+                            tracing::info!("new slideshow cycle started");
+                            result
+                        }
+                        None if !monitors.active().is_empty() => {
+                            monitors.new_cycle();
+                            monitors.advance_with(&monitor_next);
+                            playback.timer.reset(now);
+                            tracing::info!("new slideshow cycle started");
+                            Ok("new cycle started".into())
+                        }
+                        None => Err("No enabled folders".into()),
+                    },
                     // Only this monitor changes; the shared timer keeps running.
                     Control::NextMonitor(monitor) => monitors
                         .advance_one(&monitor, &monitor_next)
@@ -859,7 +886,7 @@ pub fn run_slideshow_with(
                     watcher = watch(&config, event_tx.clone());
                 }
                 if notify_change {
-                    save_cycles(&playback, &monitors);
+                    save_cycles_when(&playback, &monitors, save_now);
                     on_change(&snapshot(&playback, &collages, &monitors), Change::Playback);
                 }
             }

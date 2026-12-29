@@ -403,6 +403,17 @@ impl Slideshow {
         self.cursor = None;
     }
 
+    /// End the current cycle: the next image starts a new cycle in a new
+    /// order, and every image can be shown again. Images after the current
+    /// one in history are dropped, so Next does not replay them; Previous
+    /// still works.
+    pub fn new_cycle(&mut self) {
+        if let Some(cursor) = self.cursor {
+            self.history.truncate(cursor + 1);
+        }
+        self.index = self.queue.len();
+    }
+
     pub fn select(&mut self, path: PathBuf) -> Result<(), Error> {
         if !self.images.contains(&path) {
             return Err(Error::InvalidFile(path));

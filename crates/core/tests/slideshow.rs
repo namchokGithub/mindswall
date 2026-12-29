@@ -176,3 +176,37 @@ fn images_combined_or_chosen_count_as_played() {
     show.select(PathBuf::from("d")).unwrap();
     assert_eq!(show.played(), ["a", "c", "d"].map(PathBuf::from));
 }
+
+#[test]
+fn a_new_cycle_starts_again_from_the_first_image_and_forgets_what_was_shown() {
+    let images: Vec<PathBuf> = ["a", "b", "c", "d"].iter().map(PathBuf::from).collect();
+    let mut show = Slideshow::new(images, false).unwrap();
+    show.next();
+    show.next();
+    show.next();
+    show.previous();
+    assert_eq!(show.played().len(), 3);
+    show.new_cycle();
+    // Next starts the new cycle instead of replaying "c" from history.
+    assert_eq!(show.next(), PathBuf::from("a"));
+    assert_eq!(show.position(), Some(1));
+    assert_eq!(show.played(), [PathBuf::from("a")]);
+    // Previous still goes back to what was shown before.
+    assert_eq!(show.previous().unwrap(), PathBuf::from("b"));
+}
+
+#[test]
+fn a_new_cycle_shows_every_image_once_again() {
+    let images: Vec<PathBuf> = ["a", "b", "c", "d", "e"]
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+    let mut show = Slideshow::new(images, true).unwrap();
+    let before = show.next().to_owned();
+    show.next();
+    show.new_cycle();
+    let cycle: HashSet<_> = (0..5).map(|_| show.next().to_owned()).collect();
+    assert_eq!(cycle.len(), 5);
+    assert_eq!(show.played().len(), 5);
+    assert!(cycle.contains(&before));
+}
