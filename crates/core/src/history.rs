@@ -17,6 +17,20 @@ pub struct HistoryEntry {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub combined: Vec<PathBuf>,
 }
+impl HistoryEntry {
+    /// Whether both entries show the same wallpaper: the same image combined
+    /// with the same images, in any order and on any monitor.
+    fn same_wallpaper(&self, other: &Self) -> bool {
+        if self.path != other.path || self.combined.len() != other.combined.len() {
+            return false;
+        }
+        let mut mine: Vec<_> = self.combined.iter().collect();
+        let mut theirs: Vec<_> = other.combined.iter().collect();
+        mine.sort();
+        theirs.sort();
+        mine == theirs
+    }
+}
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct History {
     pub entries: Vec<HistoryEntry>,
@@ -40,7 +54,7 @@ impl History {
         };
         match serde_json::from_slice::<Self>(&bytes) {
             Ok(mut history) => {
-                history.entries.truncate(HISTORY_LIMIT);
+                history.dedup();
                 Ok(history)
             }
             Err(error) => {
@@ -55,9 +69,25 @@ impl History {
             }
         }
     }
+    /// Add `entry` as the most recent wallpaper. An earlier entry for the
+    /// same wallpaper is removed, so each wallpaper appears once.
     pub fn push(&mut self, entry: HistoryEntry) {
+        self.entries.retain(|old| !old.same_wallpaper(&entry));
         self.entries.insert(0, entry);
         self.entries.truncate(HISTORY_LIMIT);
+    }
+    /// Keep only the most recent entry of each wallpaper, up to the limit.
+    fn dedup(&mut self) {
+        let mut kept: Vec<HistoryEntry> = Vec::with_capacity(HISTORY_LIMIT);
+        for entry in self.entries.drain(..) {
+            if kept.len() == HISTORY_LIMIT {
+                break;
+            }
+            if !kept.iter().any(|old| old.same_wallpaper(&entry)) {
+                kept.push(entry);
+            }
+        }
+        self.entries = kept;
     }
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let parent = path

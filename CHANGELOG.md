@@ -7,6 +7,13 @@ All notable changes to MindsWall are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **History** shows each wallpaper once: showing or applying a wallpaper again
+  moves it to the top instead of adding another entry, so the list holds the
+  10 most recent different wallpapers. A combined wallpaper counts as the same
+  only with the same images. Repeated entries already saved are merged.
+
 ## [1.3.0] - 2026-12-07
 
 ### Changed
